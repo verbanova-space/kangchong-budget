@@ -123,6 +123,12 @@ h2{font-family:var(--cute);font-size:17px;margin:0 0 12px;color:var(--text);font
 .monthnav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 .monthnav button{width:42px;height:42px;border-radius:50%;background:var(--card);border:2px solid var(--line);box-shadow:var(--sticker);font-size:20px;color:var(--dim)}
 .monthnav b{font-family:var(--cute);font-weight:400;font-size:21px}
+/* 🧭 계획 탭 이동 메뉴 */
+.jumpbar{position:sticky;top:calc(env(safe-area-inset-top) + 22px);z-index:25;display:flex;gap:7px;overflow-x:auto;padding:8px 16px 10px;margin:-2px -16px 8px;background:linear-gradient(var(--bg) 86%,transparent);scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.jumpbar::-webkit-scrollbar{display:none}
+.jumpbar button{flex:none;padding:8px 13px;border-radius:99px;font-family:var(--cute);font-size:14px;background:var(--card);border:2px solid var(--line);color:var(--dim);white-space:nowrap}
+.jumpbar button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+#page-plan .card{scroll-margin-top:calc(env(safe-area-inset-top) + 78px)}
 /* 📅 달력 */
 .seg{display:flex;gap:4px;background:var(--card);border:2px solid var(--line);border-radius:99px;padding:4px;margin:0 0 12px;box-shadow:var(--sticker)}
 .seg button{flex:1;padding:9px 0;border-radius:99px;font-family:var(--cute);font-size:16px;color:var(--dim)}
@@ -268,7 +274,7 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
 
 /* 🎄 크리스마스 장식 */
 :root:not([data-theme="classic"]) body{padding-top:calc(env(safe-area-inset-top) + 22px)}
-:root:not([data-theme="classic"]) body::after{content:'';position:fixed;top:0;left:0;right:0;height:26px;z-index:30;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='26' viewBox='0 0 120 26'%3E%3Cpath d='M-2 3 Q30 24 60 3 T122 3' fill='none' stroke='%232F7A5A' stroke-width='3.2' stroke-linecap='round'/%3E%3Cpath d='M8 7l-3 5M20 13l-4 4M36 15l-1 5M50 11l-4 3M72 11l4 3M86 15l1 5M100 13l4 4M112 7l3 5' stroke='%232F7A5A' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='30' cy='14' r='3.4' fill='%23C0364A'/%3E%3Ccircle cx='26' cy='11' r='2.4' fill='%23D9576A'/%3E%3Ccircle cx='90' cy='14' r='3.4' fill='%23C0364A'/%3E%3Ccircle cx='94' cy='11' r='2.4' fill='%23D9576A'/%3E%3Cpath d='M60 6l1.8 3.7 4 .6-2.9 2.8.7 4L60 15.2 56.4 17l.7-4-2.9-2.8 4-.6z' fill='%23C9A24A'/%3E%3C/svg%3E") repeat-x 0 0/120px 26px}
+:root:not([data-theme="classic"]) body::after{content:'';position:fixed;top:0;left:0;right:0;height:26px;z-index:30;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='26' viewBox='0 0 120 26'%3E%3Cpath d='M-2 3 Q30 24 60 3 T122 3' fill='none' stroke='%232F7A5A' stroke-width='3.2' stroke-linecap='round'/%3E%3Cpath d='M8 7l-3 5M20 13l-4 4M36 15l-1 5M50 11l-4 3M72 11l4 3M86 15l1 5M100 13l4 4M112 7l3 5' stroke='%232F7A5A' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='30' cy='14' r='3.4' fill='%23C0364A'/%3E%3Ccircle cx='26' cy='11' r='2.4' fill='%23D9576A'/%3E%3Ccircle cx='90' cy='14' r='3.4' fill='%23C0364A'/%3E%3Ccircle cx='94' cy='11' r='2.4' fill='%23D9576A'/%3E%3Cpath d='M60 6l1.8 3.7 4 .6-2.9 2.8.7 4L60 15.2 56.4 17l.7-4-2.9-2.8 4-.6z' fill='%23C9A24A'/%3E%3C/svg%3E") repeat-x 0 0/120px 26px,linear-gradient(var(--bg) 84%,transparent)}
 :root:not([data-theme="classic"]) body::before{content:'';position:fixed;left:0;right:0;top:-300px;bottom:0;z-index:0;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cg fill='%23B7C6D8'%3E%3Ccircle cx='24' cy='40' r='2.6' opacity='.65'/%3E%3Ccircle cx='92' cy='110' r='1.8' opacity='.6'/%3E%3Ccircle cx='160' cy='30' r='3' opacity='.55'/%3E%3Ccircle cx='230' cy='84' r='2' opacity='.65'/%3E%3Ccircle cx='60' cy='190' r='2.2' opacity='.6'/%3E%3Ccircle cx='140' cy='160' r='3.2' opacity='.5'/%3E%3Ccircle cx='215' cy='210' r='2.4' opacity='.65'/%3E%3Ccircle cx='275' cy='150' r='1.8' opacity='.6'/%3E%3Ccircle cx='110' cy='265' r='2.8' opacity='.55'/%3E%3Ccircle cx='260' cy='275' r='2' opacity='.6'/%3E%3Ccircle cx='15' cy='255' r='1.8' opacity='.6'/%3E%3C/g%3E%3C/svg%3E") repeat 0 0/300px 300px;animation:snowfall 22s linear infinite;will-change:transform}
 @keyframes snowfall{to{transform:translateY(300px)}}
 @media (prefers-color-scheme: dark){ :root:not([data-theme="classic"]) body::before{filter:brightness(1.7) saturate(.3);opacity:.8} }
@@ -367,12 +373,15 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
 <section class="page" id="page-plan">
 <div class="wrap">
   <div class="monthnav"><button id="planPrev">‹</button><b id="planLabel"></b><button id="planNext">›</button></div>
-  <div class="card">
+  <div class="jumpbar" id="planJump">
+    <button data-t="planBudget">🛒 생활비 한도</button><button data-t="cardFixed">📌 고정지출</button><button data-t="cardInst">🧾 할부</button><button data-t="tipsCard">💡 아껴볼 곳</button><button data-t="cardAcct">💸 통장별</button><button data-t="cardCalBox">💳 카드값</button><button data-t="cardGoal">🎯 목표</button>
+  </div>
+  <div class="card" id="planBudget"></div>
+  <div class="card" id="cardFixed">
     <div class="row between"><h2>📌 고정지출</h2><span><button class="lnk" id="findFixed">🔍 찾기</button> <button class="lnk" id="addFixed">＋ 추가</button></span></div>
     <div id="fixedList"></div>
   </div>
-  <div class="card" id="planBudget"></div>
-  <div class="card">
+  <div class="card" id="cardInst">
     <div class="row between"><h2>🧾 갚는 중인 할부</h2><button class="lnk" id="addInst">＋ 추가</button></div>
     <div id="instList"></div>
   </div>
@@ -380,16 +389,16 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
     <h2>💡 아껴볼 곳</h2>
     <div id="tipsBox"></div>
   </div>
-  <div class="card">
+  <div class="card" id="cardAcct">
     <div class="row between"><h2>💸 통장별 준비할 돈</h2><button class="lnk" id="acctSet">⚙️ 통장 설정</button></div>
     <div id="acctBox"></div>
   </div>
-  <div class="card">
+  <div class="card" id="cardCalBox">
     <h2>💳 카드값 달력</h2>
     <p class="small dim" style="margin:-4px 0 8px">통장에서 빠져나갈 카드값이에요. 대부분 지난달에 쓴 돈이라, 예산과 따로 통장 잔고만 확인하면 돼요.</p>
     <div id="cardCal"></div>
   </div>
-  <div class="card">
+  <div class="card" id="cardGoal">
     <div class="row between"><h2>🎯 목표 저금통</h2><button class="lnk" id="addGoal">＋ 목표</button></div>
     <div id="goalList"></div>
   </div>
@@ -3127,6 +3136,7 @@ function showPage(name){
   document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on', p.id==='page-'+name));
   $('#tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.page===name));
   window.scrollTo(0,0);
+  if(name==='plan' && window.markPlanJump) window.markPlanJump();
 }
 $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
 $('#typebar').querySelectorAll('button').forEach(b=>b.onclick=()=>setType(b.dataset.type));
@@ -3154,6 +3164,28 @@ function setTheme(t){
 $('#themePick').querySelectorAll('button').forEach(b=>b.onclick=()=>setTheme(b.dataset.t));
 $('#themePick').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.t===(isXmas()?'xmas':'classic')));
 $('#themeColor').content = isXmas() ? '#FBF4EA' : '#FFF7F0';
+
+// 🧭 계획 탭 이동 메뉴
+(function(){
+  const bar = $('#planJump'); if(!bar) return;
+  const btns = [...bar.querySelectorAll('button')];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  btns.forEach(b=>b.onclick = ()=>{ const el = document.getElementById(b.dataset.t); if(el) el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block:'start'}); });
+  let tick = 0;
+  function mark(){
+    tick = 0;
+    if(!$('#page-plan').classList.contains('on')) return;
+    const line = 120; let cur = btns[0];
+    btns.forEach(b=>{ const el = document.getElementById(b.dataset.t); if(el && el.getBoundingClientRect().top <= line) cur = b; });
+    if(window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) cur = btns[btns.length-1]; // 맨 끝까지 내리면 마지막 칸
+    btns.forEach(b=>b.classList.toggle('on', b===cur));
+    const bl = bar.getBoundingClientRect(), cl = cur.getBoundingClientRect();
+    if(cl.left < bl.left + 8 || cl.right > bl.right - 8) bar.scrollTo({left: cur.offsetLeft - bar.clientWidth/2 + cur.clientWidth/2, behavior:'auto'});
+  }
+  addEventListener('scroll', ()=>{ if(!tick) tick = requestAnimationFrame(mark); }, {passive:true});
+  addEventListener('resize', mark);
+  window.markPlanJump = mark; mark();
+})();
 
 // 📅 달력 / 📒 내역 전환 (마지막에 본 걸 기억)
 $('#listSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>setListView(b.dataset.v));
