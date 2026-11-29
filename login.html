@@ -3,39 +3,37 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#FFE4EC">
+<meta name="theme-color" content="#FBF4EA">
 <meta name="robots" content="noindex">
 <title>깡총 가계부 로그인</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <style>
-  :root{--pink:#D9577E;--ink:#4A3B3F;--soft:#9A5B6E}
+  :root{--red:#C0364A;--pine:#1F5C45;--gold:#C9A24A;--ink:#3B2A2C;--soft:#8F7C7A;--bg:#FBF4EA;--card:#FFFDF9}
+  @media (prefers-color-scheme: dark){:root{--red:#E5576B;--pine:#7FD1A6;--gold:#E0BB62;--ink:#F6EFE6;--soft:#A9B7AE;--bg:#16211B;--card:#1F2C25}}
   *{box-sizing:border-box}
-  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px;
-    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;color:var(--ink);
-    background:linear-gradient(160deg,#FFE4EC 0%,#FFD6E2 50%,#FFE9D6 100%)}
-  .card{width:100%;max-width:360px;background:#fff;border-radius:28px;padding:32px 24px 28px;text-align:center;box-shadow:0 10px 0 #F7C3D3}
-  .logo{width:120px;height:120px}
-  h1{margin:8px 0 4px;font-size:26px;color:var(--pink)}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px;overflow:hidden;
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;color:var(--ink);background:var(--bg)}
+  body::before{content:'';position:fixed;left:0;right:0;top:-300px;bottom:0;pointer-events:none;animation:snow 22s linear infinite;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cg fill='%23B7C6D8'%3E%3Ccircle cx='24' cy='40' r='2.6' opacity='.65'/%3E%3Ccircle cx='92' cy='110' r='1.8' opacity='.6'/%3E%3Ccircle cx='160' cy='30' r='3' opacity='.55'/%3E%3Ccircle cx='230' cy='84' r='2' opacity='.65'/%3E%3Ccircle cx='60' cy='190' r='2.2' opacity='.6'/%3E%3Ccircle cx='140' cy='160' r='3.2' opacity='.5'/%3E%3Ccircle cx='215' cy='210' r='2.4' opacity='.65'/%3E%3Ccircle cx='275' cy='150' r='1.8' opacity='.6'/%3E%3Ccircle cx='110' cy='265' r='2.8' opacity='.55'/%3E%3Ccircle cx='260' cy='275' r='2' opacity='.6'/%3E%3Ccircle cx='15' cy='255' r='1.8' opacity='.6'/%3E%3C/g%3E%3C/svg%3E") repeat 0 0/300px 300px}
+  @keyframes snow{to{transform:translateY(300px)}}
+  @media (prefers-reduced-motion: reduce){body::before{animation:none}}
+  body::after{content:'';position:fixed;top:0;left:0;right:0;height:26px;pointer-events:none;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='26' viewBox='0 0 120 26'%3E%3Cpath d='M-2 3 Q30 24 60 3 T122 3' fill='none' stroke='%232F7A5A' stroke-width='3.2' stroke-linecap='round'/%3E%3Cpath d='M8 7l-3 5M20 13l-4 4M36 15l-1 5M50 11l-4 3M72 11l4 3M86 15l1 5M100 13l4 4M112 7l3 5' stroke='%232F7A5A' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='30' cy='14' r='3.4' fill='%23C0364A'/%3E%3Ccircle cx='26' cy='11' r='2.4' fill='%23D9576A'/%3E%3Ccircle cx='90' cy='14' r='3.4' fill='%23C0364A'/%3E%3Ccircle cx='94' cy='11' r='2.4' fill='%23D9576A'/%3E%3Cpath d='M60 6l1.8 3.7 4 .6-2.9 2.8.7 4L60 15.2 56.4 17l.7-4-2.9-2.8 4-.6z' fill='%23C9A24A'/%3E%3C/svg%3E") repeat-x 0 0/120px 26px}
+  .card{position:relative;width:100%;max-width:360px;background:var(--card);border-radius:28px;padding:26px 24px 28px;text-align:center;
+    border:1.5px solid color-mix(in srgb,var(--gold) 45%,transparent);box-shadow:0 8px 0 color-mix(in srgb,var(--red) 18%,transparent)}
+  .logo{width:150px;height:150px;object-fit:contain;filter:drop-shadow(0 6px 4px rgba(60,30,30,.16))}
+  h1{margin:2px 0 4px;font-size:26px;color:var(--red);letter-spacing:1px}
   p{margin:0;color:var(--soft);font-size:15px;line-height:1.6}
   #btn{display:flex;justify-content:center;margin:22px 0 6px;min-height:44px}
   #msg{min-height:22px;margin-top:10px;font-size:14px;color:var(--soft)}
   #msg.err{color:#D64545}
-  .small{font-size:12px;color:#B48A97;margin-top:16px}
+  .small{font-size:12px;color:var(--soft);margin-top:16px;opacity:.85}
 </style>
 </head>
 <body>
 <main class="card">
-  <svg class="logo" viewBox="0 0 100 100" aria-hidden="true">
-    <g transform="rotate(-10 38 30)"><ellipse cx="38" cy="26" rx="9" ry="22" fill="#FFFFFF" stroke="#F3D3DC" stroke-width="2"/><ellipse cx="38" cy="27" rx="4.5" ry="16" fill="#FFC2D1"/></g>
-    <g transform="rotate(12 62 30)"><ellipse cx="62" cy="26" rx="9" ry="22" fill="#FFFFFF" stroke="#F3D3DC" stroke-width="2"/><ellipse cx="62" cy="27" rx="4.5" ry="16" fill="#FFC2D1"/></g>
-    <ellipse cx="50" cy="64" rx="33" ry="29" fill="#FFFFFF" stroke="#F3D3DC" stroke-width="2"/>
-    <ellipse cx="40" cy="59" rx="3.6" ry="4.2" fill="#4A3B3F"/><ellipse cx="60" cy="59" rx="3.6" ry="4.2" fill="#4A3B3F"/>
-    <circle cx="41.3" cy="57.4" r="1.4" fill="#fff"/><circle cx="61.3" cy="57.4" r="1.4" fill="#fff"/>
-    <ellipse cx="29" cy="68" rx="6" ry="4" fill="#FF9DB5" opacity=".55"/><ellipse cx="71" cy="68" rx="6" ry="4" fill="#FF9DB5" opacity=".55"/>
-    <path d="M47.5 66.5h5l-2.5 3z" fill="#FF8FAB" stroke="#FF8FAB" stroke-width="1.5" stroke-linejoin="round"/>
-    <path d="M46 72q2 3 4 0q2 3 4 0" stroke="#4A3B3F" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-  </svg>
+  <img class="logo" src="img/bunny-happy.webp" alt="" width="150" height="150">
   <h1>깡총 가계부</h1>
   <p>허락된 구글 아이디로만 열 수 있어요.</p>
   <div id="btn"></div>
@@ -51,7 +49,7 @@ async function onCredential(resp){
   try{
     const r = await fetch('/api/session', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({credential: resp.credential})});
     const j = await r.json().catch(() => ({}));
-    if(r.ok){ msg('반가워요! 🐰'); location.replace('/'); return; }
+    if(r.ok){ msg('반가워요! 🎄'); location.replace('/'); return; }
     if(j.error === 'not_allowed') msg(`${j.email || '이 아이디'}는 허락되지 않은 아이디예요.`, true);
     else msg('로그인을 확인하지 못했어요. 다시 해 주세요.', true);
   }catch(e){

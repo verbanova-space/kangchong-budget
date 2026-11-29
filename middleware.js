@@ -7,7 +7,7 @@ const PUBLIC = new Set(['/login.html', '/api/session', '/manifest.webmanifest', 
 
 export default async function middleware(request){
   const url = new URL(request.url);
-  if(PUBLIC.has(url.pathname)) return;
+  if(PUBLIC.has(url.pathname) || /^\/img\/bunny-[a-z]+\.webp$/.test(url.pathname)) return; // 로그인 화면의 토끼 그림
   if(await readSession(request)) return; // 통과
   if(url.pathname.startsWith('/api/')){
     return new Response(JSON.stringify({error: 'login'}), {status: 401, headers: {'Content-Type': 'application/json', 'Cache-Control': 'no-store'}});

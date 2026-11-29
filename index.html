@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#FFF7F0">
+<meta name="theme-color" content="#FBF4EA" id="themeColor">
+<script>try{if(localStorage.getItem("kkulkkul-theme")==="classic")document.documentElement.dataset.theme="classic"}catch(e){}</script>
 <title>깡총 가계부</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,17 +13,33 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
-:root{
-  --bg:#FFF7F0; --card:#FFFFFF; --line:#F6E7DD; --text:#4A3B3F; --dim:#9C8A8E; --mute:#D2C4C7;
-  --accent:#FF7E9D; --accent-deep:#EE5F82; --accent-soft:#FFE9EF;
-  --mint:#4CC29E; --yellow:#FFC94D; --red:#F2647A; --green:#3AAE84; --amber:#F2A93B;
-  --pig:#FFB8C9; --pig-deep:#FF8FAB;
-  --sticker:0 4px 0 #F4E2D6;
+:root{ /* 🎄 크리스마스: 아이보리 바탕 · 크랜베리 레드 · 파인 그린 · 골드 */
+  --bg:#FBF4EA; --card:#FFFDF9; --line:#EFE2D2; --text:#3B2A2C; --dim:#8F7C7A; --mute:#CDBFB8;
+  --accent:#C0364A; --accent-deep:#9E2438; --accent-soft:#F8E6E3;
+  --mint:#5FA582; --yellow:#E2B54A; --red:#C0364A; --green:#2F7A5A; --amber:#D9A03A;
+  --pig:#F4B6BE; --pig-deep:#E58C98; --gold:#C9A24A; --pine:#1F5C45;
+  --sticker:0 4px 0 #EBDCCB;
   --font:'Pretendard','Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',system-ui,sans-serif;
   --cute:'Jua','Pretendard','Apple SD Gothic Neo',sans-serif;
 }
 @media (prefers-color-scheme: dark){
   :root{
+    --bg:#16211B; --card:#1F2C25; --line:#34473C; --text:#F6EFE6; --dim:#A9B7AE; --mute:#5C6B62;
+    --accent:#E5576B; --accent-deep:#F27C8C; --accent-soft:#3C2328;
+    --mint:#6CCB9C; --yellow:#F0C766; --red:#FF8A98; --green:#6CCB9C; --amber:#F0BE62;
+    --gold:#E0BB62; --pine:#7FD1A6;
+    --sticker:0 4px 0 #0F1713;
+  }
+}
+:root[data-theme="classic"]{ /* 🌸 예전 분홍 */
+  --bg:#FFF7F0; --card:#FFFFFF; --line:#F6E7DD; --text:#4A3B3F; --dim:#9C8A8E; --mute:#D2C4C7;
+  --accent:#FF7E9D; --accent-deep:#EE5F82; --accent-soft:#FFE9EF;
+  --mint:#4CC29E; --yellow:#FFC94D; --red:#F2647A; --green:#3AAE84; --amber:#F2A93B;
+  --pig:#FFB8C9; --pig-deep:#FF8FAB;
+  --sticker:0 4px 0 #F4E2D6;
+}
+@media (prefers-color-scheme: dark){
+  :root[data-theme="classic"]{
     --bg:#211B21; --card:#2D252D; --line:#3D323C; --text:#F6ECEF; --dim:#B9A8AE; --mute:#6A5B63;
     --accent:#FF8FAB; --accent-deep:#FF7E9D; --accent-soft:#4A2B37;
     --mint:#5CD3AE; --yellow:#FFD36B; --red:#FF7A8E; --green:#5CD3AE; --amber:#FFC061;
@@ -60,7 +77,7 @@ h2{font-family:var(--cute);font-size:17px;margin:0 0 12px;color:var(--text);font
 
 /* 요약 + 토끼 */
 .sum{display:flex;gap:12px;align-items:center}
-.pig{width:86px;height:86px;flex:none;transform-origin:50% 90%}
+.pig{width:96px;height:96px;flex:none;transform-origin:50% 90%}
 .pig.jump{animation:jump .6s ease}
 @keyframes jump{0%{transform:translateY(0) scale(1)}30%{transform:translateY(-14px) scale(1.06,.96)}60%{transform:translateY(0) scale(.96,1.05)}100%{transform:none}}
 .pig.wiggle{animation:wiggle 2.8s ease-in-out infinite}
@@ -248,6 +265,31 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
 .item .ck{width:22px;height:22px;border-radius:7px;border:2px solid var(--mute);flex:none;display:grid;place-items:center;font-size:13px;color:#fff}
 .item.sel{background:var(--accent-soft);border-radius:12px}
 .item.sel .ck{background:var(--accent);border-color:var(--accent)}
+
+/* 🎄 크리스마스 장식 */
+:root:not([data-theme="classic"]) body{padding-top:calc(env(safe-area-inset-top) + 22px)}
+:root:not([data-theme="classic"]) body::after{content:'';position:fixed;top:0;left:0;right:0;height:26px;z-index:30;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='26' viewBox='0 0 120 26'%3E%3Cpath d='M-2 3 Q30 24 60 3 T122 3' fill='none' stroke='%232F7A5A' stroke-width='3.2' stroke-linecap='round'/%3E%3Cpath d='M8 7l-3 5M20 13l-4 4M36 15l-1 5M50 11l-4 3M72 11l4 3M86 15l1 5M100 13l4 4M112 7l3 5' stroke='%232F7A5A' stroke-width='1.8' stroke-linecap='round'/%3E%3Ccircle cx='30' cy='14' r='3.4' fill='%23C0364A'/%3E%3Ccircle cx='26' cy='11' r='2.4' fill='%23D9576A'/%3E%3Ccircle cx='90' cy='14' r='3.4' fill='%23C0364A'/%3E%3Ccircle cx='94' cy='11' r='2.4' fill='%23D9576A'/%3E%3Cpath d='M60 6l1.8 3.7 4 .6-2.9 2.8.7 4L60 15.2 56.4 17l.7-4-2.9-2.8 4-.6z' fill='%23C9A24A'/%3E%3C/svg%3E") repeat-x 0 0/120px 26px}
+:root:not([data-theme="classic"]) body::before{content:'';position:fixed;left:0;right:0;top:-300px;bottom:0;z-index:0;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cg fill='%23B7C6D8'%3E%3Ccircle cx='24' cy='40' r='2.6' opacity='.65'/%3E%3Ccircle cx='92' cy='110' r='1.8' opacity='.6'/%3E%3Ccircle cx='160' cy='30' r='3' opacity='.55'/%3E%3Ccircle cx='230' cy='84' r='2' opacity='.65'/%3E%3Ccircle cx='60' cy='190' r='2.2' opacity='.6'/%3E%3Ccircle cx='140' cy='160' r='3.2' opacity='.5'/%3E%3Ccircle cx='215' cy='210' r='2.4' opacity='.65'/%3E%3Ccircle cx='275' cy='150' r='1.8' opacity='.6'/%3E%3Ccircle cx='110' cy='265' r='2.8' opacity='.55'/%3E%3Ccircle cx='260' cy='275' r='2' opacity='.6'/%3E%3Ccircle cx='15' cy='255' r='1.8' opacity='.6'/%3E%3C/g%3E%3C/svg%3E") repeat 0 0/300px 300px;animation:snowfall 22s linear infinite;will-change:transform}
+@keyframes snowfall{to{transform:translateY(300px)}}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="classic"]) body::before{filter:brightness(1.7) saturate(.3);opacity:.8} }
+@media (prefers-reduced-motion: reduce){ body::before{animation:none!important} }
+:root:not([data-theme="classic"]) .page{position:relative;z-index:1}
+:root:not([data-theme="classic"]) h2::before{content:'✦';color:var(--gold);font-size:12px;margin-right:7px;vertical-align:2px}
+:root:not([data-theme="classic"]) .card{border-width:1.5px}
+:root:not([data-theme="classic"]) .hello .t{color:var(--pine)}
+:root:not([data-theme="classic"]) .bar>i{background:linear-gradient(90deg,#7DBE9C,var(--green))}
+:root:not([data-theme="classic"]) .bar.warn>i{background:linear-gradient(90deg,#F0D58A,var(--gold))}
+:root:not([data-theme="classic"]) .bar.over>i{background:linear-gradient(90deg,#E58C98,var(--red))}
+:root:not([data-theme="classic"]) .tag.warn,:root:not([data-theme="classic"]) .dcard.bad{background:color-mix(in srgb,var(--red) 13%,var(--card))}
+:root:not([data-theme="classic"]) .sheet-bg{background:rgba(22,40,32,.42)}
+:root:not([data-theme="classic"]) .sheet:before{background:var(--gold);opacity:.55}
+:root:not([data-theme="classic"]) .bubble{background:color-mix(in srgb,var(--gold) 16%,var(--card));border:1.5px solid color-mix(in srgb,var(--gold) 40%,transparent)}
+:root:not([data-theme="classic"]) .bubble:before{border-right-color:color-mix(in srgb,var(--gold) 40%,var(--card))}
+:root:not([data-theme="classic"]) .inc{color:var(--green)}
+.pig{object-fit:contain;filter:drop-shadow(0 4px 3px rgba(60,30,30,.16))}
+.themepick{display:flex;gap:8px}
+.themepick button{flex:1;padding:12px 6px;border-radius:16px;border:2px solid var(--line);font-family:var(--cute);font-size:15px;background:var(--bg)}
+.themepick button.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-deep)}
 </style>
 </head>
 <body>
@@ -389,6 +431,10 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
     <h2>가게 → 카테고리 자동 분류</h2>
     <p class="small dim" style="margin:0 0 6px">문자 붙여넣기에서 카테고리를 고르면 자동으로 기억해요.</p>
     <div id="ruleList"></div>
+  </div>
+  <div class="card" id="themeCard">
+    <h2>🎨 앱 모양</h2>
+    <div class="themepick" id="themePick"><button data-t="xmas">🎄 크리스마스</button><button data-t="classic">🌸 기본 분홍</button></div>
   </div>
   <div class="card" id="syncCard" hidden>
     <h2>☁️ 서버 저장</h2>
@@ -924,7 +970,12 @@ function periodOf(date, startDay = S.startDay){
 function inPeriod(t, p){ return t.date >= ymd(p.start) && t.date <= ymd(p.end); }
 
 /* ================= 마스코트 (토끼) ================= */
-function pigSVG(mood){ // 마스코트: 토끼 (이름은 예전 그대로 둠)
+const isXmas = () => document.documentElement.dataset.theme !== 'classic';
+function pigSVG(mood){ // 마스코트: 크리스마스 토끼 그림 (🌸 기본 테마에서는 예전 SVG)
+  if(isXmas()) return `<img class="pig ${mood==='happy'?'wiggle':''}" id="pig" src="img/bunny-${['happy','normal','worried','sad'].includes(mood)?mood:'normal'}.webp" alt="토끼" width="96" height="96" draggable="false">`;
+  return pigSVGClassic(mood);
+}
+function pigSVGClassic(mood){ // 예전 분홍 토끼
   const ink = '#4A3B3F';
   const eyes = {
     happy:`<path d="M36 60q4-5 8 0M56 60q4-5 8 0" stroke="${ink}" stroke-width="3" fill="none" stroke-linecap="round"/>`,
@@ -968,7 +1019,8 @@ function streakInfo(){
 }
 function renderHeader(){
   const d = new Date(), W='일월화수목금토', h = d.getHours();
-  $('#helloText').textContent = h<11 ? '좋은 아침! ☀️' : h<17 ? '안녕! 🐰' : h<22 ? '오늘 하루 어땠어? 🌙' : '푹 쉬어, 내일 또 봐 💤';
+  const nowD = new Date(), md = (nowD.getMonth()+1)*100 + nowD.getDate();
+  $('#helloText').textContent = isXmas() && (md===1224 || md===1225) ? '메리 크리스마스! 🎄' : isXmas() && md===101 ? '새해 복 많이 받아! 🎍' : h<11 ? '좋은 아침! ☀️' : h<17 ? (isXmas() ? '안녕! 🎄' : '안녕! 🐰') : h<22 ? '오늘 하루 어땠어? 🌙' : '푹 쉬어, 내일 또 봐 💤';
   $('#helloDate').textContent = `${d.getMonth()+1}월 ${d.getDate()}일 ${W[d.getDay()]}요일`;
   const st = streakInfo(), el = $('#streak');
   el.classList.toggle('off', !st.n);
@@ -1057,7 +1109,7 @@ function celebrate(fromEl, count=5){
   const r = fromEl instanceof DOMRect ? fromEl : (fromEl||document.body).getBoundingClientRect();
   for(let i=0;i<count;i++){
     const c = document.createElement('span');
-    c.className='coin'; c.textContent = i%3===2 ? '💖' : '🪙';
+    c.className='coin'; c.textContent = i%3===2 ? (isXmas() ? '⭐' : '💖') : '🪙';
     c.style.left = (r.left + r.width/2 - 13) + 'px';
     c.style.top = (r.top - 4) + 'px';
     c.style.setProperty('--dx', ((i-(count-1)/2)*22) + 'px');
@@ -2222,7 +2274,7 @@ function dashCards(){
   return `<div class="dash">
     <div class="dcard ${warnMid||usedPct>=100?'bad':''}"><span>🛒 생활비</span><b>${usedPct}%</b><small>${man(cp.spent)} / ${man(cp.cap)}</small>${warnMid?'<em>⚠️ 15일 전에 60% 넘었어요</em>':''}</div>
     <div class="dcard"><span>🏦 대출 비중</span><b>${loanPct}%</b><small>매달 ${man(cp.loan)}</small></div>
-    <div class="dcard"><span>🐷 예비비</span><b>${resPct}%</b><small>${man(rt.bal)} / ${man(rt.target)}</small></div>
+    <div class="dcard"><span>🐿️ 예비비</span><b>${resPct}%</b><small>${man(rt.bal)} / ${man(rt.target)}</small></div>
   </div>${emAlert}`;
 }
 /* 보너스 55% 나누기 */
@@ -2276,7 +2328,7 @@ function renderPlanCap(p){
       ${cp.special?`<div class="sub"><span>✈️ 특별 (여행 등)</span><span class="money">${won(cp.special)}</span></div>`:''}
     </div>
     ${cp.income ? `<div class="filebox" style="margin-top:10px;${cp.leftover<0?'border-color:var(--red)':''}">
-      <div class="row between"><b class="small">${cp.leftover>=0?'🐷 이번 달 예비비로 넣을 수 있는 돈':'😳 이번 달 모자라는 돈'}</b><b class="money" style="color:${cp.leftover>=0?'var(--green)':'var(--red)'}">${won(Math.abs(cp.leftover))}</b></div>
+      <div class="row between"><b class="small">${cp.leftover>=0?'🐿️ 이번 달 예비비로 넣을 수 있는 돈':'😳 이번 달 모자라는 돈'}</b><b class="money" style="color:${cp.leftover>=0?'var(--green)':'var(--red)'}">${won(Math.abs(cp.leftover))}</b></div>
       <div class="small dim">수입 ${won(cp.income)} − 대출 − 엄마 − 할부 − 생활비 한도${cp.leftover<0?' · 보너스나 비상금으로 메워야 해요':''}</div></div>` : ''}
     <div class="row" style="margin-top:12px"><button class="btn ghost" id="openBudget" style="flex:1">🐰 한도 정하기</button><button class="btn ghost" id="openBonus" style="flex:1">🎁 보너스 나누기</button></div>`;
 }
@@ -2910,13 +2962,13 @@ function renderCoach(){
       <span class="dim">− 📌 고정지출·할부</span><span class="money dim">${won(d.fixedNormal)}</span>
       <span class="eq"><b>= 생활비 + 저축</b></span><span class="eq money big">${won(d.room)}</span>
       <span>🛒 생활비 목표</span><span class="money">${won(d.target)}</span>
-      <span>🐷 모을 돈</span><span class="money" style="color:var(--green)">${won(Math.max(0,d.room-d.target))}</span>
+      <span>🐿️ 모을 돈</span><span class="money" style="color:var(--green)">${won(Math.max(0,d.room-d.target))}</span>
     </div>
     ${capMode() ? `<div class="small dim" style="margin-top:10px">생활비 한도: ${(S.caps||[]).slice().sort((a,b)=>a.from.localeCompare(b.from)).map(c=>`${+c.from.slice(5,7)}월 ${Math.round(c.cap/10000)}만`).join(' → ')}</div>` : `<button class="btn ghost" id="applyBudget" style="width:100%;margin-top:12px">이 나누기로 예산 맞추기 (우리집 예산 ${won(d.income - d.mom - Math.max(0,d.room-d.target))})</button>`}
     <p class="small dim" style="margin:8px 0 0">보너스(명절휴가비·정근수당·성과급)는 생활비에 섞지 말고 전부 아래 예비비·목표에 넣는 게 규칙이에요.</p>
   </div>
 
-  <div class="card"><h2>🐷 항목별로 미리 모아둘 돈 (예비비)</h2>
+  <div class="card"><h2>🐿️ 항목별로 미리 모아둘 돈 (예비비)</h2>
     <p class="small dim" style="margin:-4px 0 8px">2인 가족 + 내년 아기 계획 기준이에요. 버튼을 누르면 🎯 목표 저금통에 생겨요.</p>
     ${funds.map(f=>{ const has = S.goals.some(g=>g.name===f.name || (f.key==='emer' && /비상금/.test(g.name)) || (f.key==='secret' && g.secret));
       return `<div class="filebox" style="margin-bottom:8px">
@@ -3039,6 +3091,19 @@ runAuto();
 buildKeypad();
 $('#date').value = todayStr();
 renderAmount(); renderAll();
+
+// 🎨 앱 모양 (🎄 크리스마스 / 🌸 기본 분홍)
+function setTheme(t){
+  t = t==='classic' ? 'classic' : 'xmas';
+  try{ localStorage.setItem('kkulkkul-theme', t); }catch(e){}
+  if(t==='classic') document.documentElement.dataset.theme = 'classic'; else delete document.documentElement.dataset.theme;
+  $('#themeColor').content = t==='classic' ? '#FFF7F0' : '#FBF4EA';
+  $('#themePick').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.t===t));
+  renderAll();
+}
+$('#themePick').querySelectorAll('button').forEach(b=>b.onclick=()=>setTheme(b.dataset.t));
+$('#themePick').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.t===(isXmas()?'xmas':'classic')));
+$('#themeColor').content = isXmas() ? '#FBF4EA' : '#FFF7F0';
 
 // 📅 달력 / 📒 내역 전환 (마지막에 본 걸 기억)
 $('#listSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>setListView(b.dataset.v));
