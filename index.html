@@ -2562,6 +2562,28 @@ function migrate(){
   if(notes.length){ runAuto(); save(); renderAll(); toast('📌 ' + notes.join(' · ') + ' 반영했어요'); }
   else { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} } // 바뀐 게 없으면 서버로 올리지 않고 표시만 남겨요
 }
+/* v3: 여행 총 예산·예상 넣기 + 빠뜨린 여행 지출을 '특별'로.
+   지출은 날짜·금액이 코드에 남지 않게 지문(SHA-256)으로만 찾아요. 이미 직접 고쳤으면 건드리지 않아요. */
+const TRIP_FIX = {budget:12000000, target:4230000, asOf:'2026-11-29', tx:{
+  '4a8b0d85b9aca6c3f49d6031c8b9b04340b844eb0c3c24fd936b11f6c8277330':'여행사 견적료',
+  '82284c7d78a53ce707d571262fcde0525d13f2bec6be4e47b484aee10e670d58':'현지 투어 예약'}};
+async function migrate3(){
+  if((S.migr||0) < 2 || S.migr >= 3 || !(window.crypto && crypto.subtle)) return;
+  const enc = new TextEncoder(), notes = [];
+  const hex = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+  const g = S.goals.find(g=>g.trip && !g.trip.budget && !g.secret);
+  if(g){ g.trip.budget = TRIP_FIX.budget; g.target = TRIP_FIX.target; g.trip.asOf = TRIP_FIX.asOf; notes.push(`${g.name} 총 예산 ${won(TRIP_FIX.budget)}`); }
+  let n = 0;
+  for(const t of S.tx){
+    if(t.type!=='expense' || pocketOf(t)==='special') continue;
+    const memo = TRIP_FIX.tx[await hex(`kc3|${t.date}|${t.amount}|${t.merchant||''}`)];
+    if(memo){ t.pocket = 'special'; t.cat = 'travel'; t.memo = memo; n++; }
+  }
+  if(n) notes.push(`여행 지출 ${n}건 ✈️ 특별로`);
+  S.migr = 3;
+  if(notes.length){ save(); renderAll(); toast('📌 ' + notes.join(' · ') + ' 반영했어요'); }
+  else { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+}
 function putById(list, item){
   if(!item.id){ item.id = uid(); list.push(item); return; }
   const i = list.findIndex(x=>x.id===item.id);
@@ -3278,7 +3300,8 @@ $('#syncNow').onclick = ()=>Sync.pull();
 $('#syncLogout').onclick = ()=>Sync.logout();
 $('#syncHistory').onclick = ()=>Sync.restoreHistory();
 Sync.render();
-Sync.start().then(migrate, migrate); // 서버에서 최신 기록을 받은 뒤에 정리
+const migrateAll = () => { migrate(); return migrate3().catch(()=>{}); };
+Sync.start().then(migrateAll, migrateAll); // 서버에서 최신 기록을 받은 뒤에 정리
 
 // 문자 앱에서 '공유'로 들어온 경우
 (function(){
