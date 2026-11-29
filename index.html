@@ -241,6 +241,17 @@ input[type=date]{min-width:0}
 .prow .txt b{display:block;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .prow .txt span{font-size:12px;color:var(--dim)}
 .prow.past{opacity:.62}
+.trip{margin-top:6px}
+.tripwrap{position:relative;margin-top:8px}
+.tripbar{display:flex;height:20px;border-radius:99px;overflow:hidden;background:var(--bg);border:2px solid var(--line)}
+.tripbar i{display:block;height:100%;transition:width .5s}
+.tripbar i.u,.triplegend em.u{background:linear-gradient(90deg,#7DBE9C,var(--green))}
+.tripbar i.r,.triplegend em.r{background:repeating-linear-gradient(135deg,var(--gold) 0 6px,color-mix(in srgb,var(--gold) 55%,var(--card)) 6px 12px)}
+.tripmark{position:absolute;top:-5px;bottom:-5px;width:0;border-left:2px solid var(--text);text-decoration:none}
+.triplegend em.m{width:2px;height:12px;border-radius:0;background:var(--text);margin:0 7px 0 3px}
+.triplegend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-top:8px}
+.triplegend em{display:inline-block;width:11px;height:11px;border-radius:4px;margin-right:5px;vertical-align:-1px}
+.tripsub{margin-top:12px;padding-top:10px;border-top:2px dashed var(--line)}
 .calc{display:grid;grid-template-columns:1fr auto;gap:6px 10px;font-size:14.5px;align-items:center}
 .calc .money{font-size:16px}
 .calc .eq{border-top:2px solid var(--line);padding-top:8px;margin-top:2px}
@@ -640,6 +651,8 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
       <div><label>지금 모은 돈</label><input id="glSaved" inputmode="numeric" placeholder="예: 1000000"></div>
     </div>
     <label>매달 넣을 돈 <span class="dim">(정하면 언제 달성할지 알려줘요)</span></label><input id="glMonthly" inputmode="numeric" placeholder="예: 200000">
+    <div class="chk"><input type="checkbox" id="glTrip"><span>✈️ 여행 경비로 보기<br><span class="small dim">총 예산, 쓴 돈, 앞으로 쓸 돈을 막대로 보여 줘요. 이때 "목표 금액"은 <b>앞으로 쓸 돈 예상</b>이에요.</span></span></div>
+    <div id="glTripBox" hidden><label>총 예산 <span class="dim">(여행 전체에 쓰기로 한 돈 · 비워도 돼요)</span></label><input id="glBudget" inputmode="numeric" placeholder="예: 10000000"></div>
     <div class="chk"><input type="checkbox" id="glSecret"><span>🤫 비밀 목표<br><span class="small dim">이름과 금액을 가려 두고, 누를 때만 보여요. 옆에서 봐도 안 보이게요.</span></span></div>
     <div class="row sheet-foot"><button class="btn danger" id="glDel">삭제</button><span style="flex:1"></span><button class="btn ghost" id="glClose">닫기</button><button class="btn" id="glSave">저장</button></div>
   </div>
@@ -2534,14 +2547,19 @@ $('#bSave').onclick = ()=>{
 /* 고치던 항목(복사본)을 목록의 원래 자리에 되돌려 넣기. 새 항목이면 맨 뒤에 추가 */
 /* 한 번만 도는 데이터 정리. 이미 직접 고친 값은 건드리지 않아요. */
 function migrate(){
-  if((S.migr||0) >= 1) return;
+  const v = S.migr || 0; if(v >= 2) return;
   const notes = [];
-  const al = S.fixed.find(f=>f.name==='남편 용돈' && f.amount===250000);
-  if(al){ al.amount = 200000; refreshAutoTx(al); notes.push('남편 용돈 20만원'); }
-  const ph = S.fixed.find(f=>f.name==='남편 폰 (KT) · 11월까지' && f.end==='2026-11');
-  if(ph){ ph.name = '남편 폰 (KT)'; ph.end = ''; notes.push('남편 폰 12월부터 계속'); }
-  S.migr = 1;
-  if(notes.length){ runAuto(); save(); renderAll(); toast('📌 ' + notes.join(' · ') + '으로 바꿨어요'); }
+  if(v < 1){
+    const al = S.fixed.find(f=>f.name==='남편 용돈' && f.amount===250000);
+    if(al){ al.amount = 200000; refreshAutoTx(al); notes.push('남편 용돈 20만원'); }
+    const ph = S.fixed.find(f=>f.name==='남편 폰 (KT) · 11월까지' && f.end==='2026-11');
+    if(ph){ ph.name = '남편 폰 (KT)'; ph.end = ''; notes.push('남편 폰 12월부터 계속'); }
+  }
+  if(v < 2){ // 이름에 '여행'이 든 목표는 여행 경비 막대로 (총 예산은 비워 둠)
+    S.goals.filter(g=>!g.bucket && !g.secret && !g.trip && /여행/.test(g.name||'')).forEach(g=>{ g.trip = {budget:0, asOf:todayStr()}; notes.push(`${g.name} 경비 그래프`); });
+  }
+  S.migr = 2;
+  if(notes.length){ runAuto(); save(); renderAll(); toast('📌 ' + notes.join(' · ') + ' 반영했어요'); }
   else { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} } // 바뀐 게 없으면 서버로 올리지 않고 표시만 남겨요
 }
 function putById(list, item){
@@ -2829,12 +2847,12 @@ function renderGoals(){
     const pct = goalPct(g);
     return `<div class="filebox" style="margin-bottom:10px">
       <div class="row between"><b style="font-size:15px" ${g.secret?`data-peek="${g.id}"`:''}>${esc(goalTitle(g))}${g.secret?` <span class="small dim">${peeked.has(g.id)?'(가리기)':'(눌러서 보기)'}</span>`:''}</b><button class="lnk" data-edit="${g.id}">고치기</button></div>
-      <div class="bar" style="height:16px;margin-top:8px"><i style="width:${pct}%"></i></div>
-      <div class="row between small" style="margin-top:6px"><span><b class="money" style="font-size:15px">${gWon(g,goalBal(g))}</b> <span class="dim">/ ${gWon(g,g.target)}</span>${goalShown(g)&&g.target>goalBal(g)?` <span class="dim">· ${won(g.target-goalBal(g))} 남음</span>`:''}</span><b style="color:var(--accent-deep)">${pct}%</b></div>
+      ${g.trip ? tripCardHTML(g) : `<div class="bar" style="height:16px;margin-top:8px"><i style="width:${pct}%"></i></div>
+      <div class="row between small" style="margin-top:6px"><span><b class="money" style="font-size:15px">${gWon(g,goalBal(g))}</b> <span class="dim">/ ${gWon(g,g.target)}</span>${goalShown(g)&&g.target>goalBal(g)?` <span class="dim">· ${won(g.target-goalBal(g))} 남음</span>`:''}</span><b style="color:var(--accent-deep)">${pct}%</b></div>`}
       ${g.bucket==='emer'&&g.stages?(()=>{ const st = emerStage(g); return `<div class="stages">${g.stages.map((v,i)=>`<span class="${i<st.i?'done':i===st.i?'now':''}">${i+1<g.stages.length?(i+1)+'단계':'최종'} ${Math.round(v/10000)}만</span>`).join('')}</div>`; })():''}
       ${g.bucket&&g.bucket!=='emer'&&bucketSpent(g)?`<div class="small dim" style="margin-top:4px">넣은 돈 ${won(g.saved||0)} − ${g.bucket==='sink'?'경조사·세금·차량·의료로':'임신·육아로'} 쓴 돈 ${won(bucketSpent(g))}</div>`:''}
-      ${g.subs&&g.subs.length?`<details class="small" style="margin-top:4px"><summary class="dim">무엇을 위한 돈인지 보기</summary>${g.subs.map(x=>`<div class="sub"><span>${esc(x.label)}</span><span class="money">${won(x.target)}</span></div>`).join('')}</details>`:''}
-      <div class="small dim" style="margin-top:2px">${esc((GOAL_CHEERS.find(c=>pct>=c[0])||GOAL_CHEERS[4])[1])}${goalShown(g)&&goalEta(g)?' · '+goalEta(g):''}</div>
+      ${g.subs&&g.subs.length?`<details class="small" style="margin-top:4px"><summary class="dim">${g.trip?'앞으로 쓸 돈 항목 보기':'무엇을 위한 돈인지 보기'}</summary>${g.subs.map(x=>`<div class="sub"><span>${esc(x.label)}</span><span class="money">${won(x.target)}</span></div>`).join('')}</details>`:''}
+      ${g.trip ? '' : `<div class="small dim" style="margin-top:2px">${esc((GOAL_CHEERS.find(c=>pct>=c[0])||GOAL_CHEERS[4])[1])}${goalShown(g)&&goalEta(g)?' · '+goalEta(g):''}</div>`}
       <div class="row" style="margin-top:8px"><button class="btn" style="flex:2;padding:9px" data-add="${g.id}">＋ 넣기</button><button class="btn ghost" style="flex:1;padding:9px" data-sub="${g.id}">꺼내기</button></div>
     </div>`;
   }).join('') : '<p class="small dim" style="margin:0">비상금, 여행, 할부 없는 생활… 모으고 싶은 걸 만들어 보세요!</p>';
@@ -2843,21 +2861,68 @@ function renderGoals(){
   box.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openMove(b.dataset.add, 1));
   box.querySelectorAll('[data-sub]').forEach(b=>b.onclick=()=>openMove(b.dataset.sub, -1));
 }
+/* ✈️ 여행 경비: 총 예산 / 쓴 돈 / 앞으로 쓸 돈 / 준비한 돈
+   - 쓴 돈 = '특별' 주머니에 기록한 지출 + '특별' 할부 총액 (트래블월렛 충전은 '준비한 돈'이라 뺌)
+   - 앞으로 쓸 돈 = 내가 잡은 예상(목표 금액) − 예상한 날 이후 '특별'로 쓴 돈 */
+const TRIP_FUND = /트래블월렛|트래블페이|트래블로그|환전/;
+function tripSpend(g){
+  const asOf = (g.trip && g.trip.asOf) || '';
+  const tx = S.tx.filter(t=>t.type==='expense' && pocketOf(t)==='special');
+  const fund = tx.filter(t=>TRIP_FUND.test((t.merchant||'')+' '+(t.memo||'')));
+  const spent = tx.filter(t=>!fund.includes(t));
+  const inst = S.inst.filter(x=>(x.pocket||'home')==='special');
+  const items = spent.map(t=>({label:t.memo||t.merchant||cat(t.cat).name, amount:t.amount, date:t.date}))
+    .concat(inst.map(x=>({label:`${x.merchant} (${x.months}개월 할부 총액)`, amount:x.total, date:x.bought||''})))
+    .sort((a,b)=>b.amount-a.amount);
+  const U = items.reduce((a,x)=>a+x.amount,0);
+  const after = spent.filter(t=>t.date>asOf).reduce((a,t)=>a+t.amount,0) + inst.filter(x=>(x.bought||'')>asOf).reduce((a,x)=>a+x.total,0);
+  return {items, U, R:Math.max(0,(g.target||0)-after), fund:fund.reduce((a,t)=>a+t.amount,0)};
+}
+function tripCardHTML(g){
+  const t = tripSpend(g), ready = Math.max(0, goalBal(g)), budget = g.trip.budget || 0;
+  const total = t.U + t.R, scale = Math.max(budget, total) || 1, diff = budget - total;
+  const pct = v => Math.round(v/scale*1000)/10;
+  const prep = t.R ? Math.min(100, Math.round(ready/t.R*100)) : 100, need = Math.max(0, t.R - ready);
+  return `
+    <div class="trip">
+      <div class="row between small"><span class="dim">${budget ? '총 예산 <b class="money" style="color:var(--text)">'+won(budget)+'</b>' : '총 예산 <button class="lnk" data-edit="'+g.id+'">정하기</button>'}</span><span class="dim">예상 총 경비 <b class="money" style="color:var(--text)">${won(total)}</b></span></div>
+      <div class="tripwrap"><div class="tripbar"><i class="u" style="width:${pct(t.U)}%"></i><i class="r" style="width:${pct(t.R)}%"></i></div>${budget?`<s class="tripmark" style="left:${pct(budget)}%"></s>`:''}</div>
+      <div class="triplegend"><span><em class="u"></em>쓴 돈 <b class="money">${won(t.U)}</b></span><span><em class="r"></em>앞으로 쓸 돈 <b class="money">${won(t.R)}</b></span>${budget?'<span class="dim"><em class="m"></em>총 예산 선</span>':''}</div>
+      ${budget ? `<div class="small ${diff<0?'cexp':'inc'}" style="margin-top:4px;font-weight:700">${diff>=0 ? '예산까지 '+won(diff)+' 여유 있어요' : '예산보다 '+won(-diff)+' 넘어요'}</div>` : ''}
+      <div class="tripsub">
+        <div class="row between small"><span>🪙 준비한 돈 <b class="money">${won(ready)}</b></span><span class="dim">앞으로 쓸 돈의 ${prep}%</span></div>
+        <div class="bar" style="height:12px;margin-top:6px"><i style="width:${prep}%"></i></div>
+        <div class="small dim" style="margin-top:4px">${need ? '더 준비할 돈 <b class="money" style="color:var(--text)">'+won(need)+'</b>' : '앞으로 쓸 돈을 다 준비했어요 🎉'}</div>
+      </div>
+      <details class="small" style="margin-top:6px"><summary class="dim">쓴 돈 ${t.items.length}건 보기</summary>
+        ${t.items.map(x=>`<div class="sub"><span>${esc(x.label)}${x.date?` <span class="dim">${x.date.slice(5).replace('-','/')}</span>`:''}</span><span class="money">${won(x.amount)}</span></div>`).join('') || '<div class="dim">아직 없어요</div>'}
+        ${t.fund ? `<div class="note" style="margin-top:6px">트래블월렛 충전 ${won(t.fund)}은 유로로 바꿔 둔 돈이라 "쓴 돈"에서 빼고 "준비한 돈"으로 봐요.</div>` : ''}
+        <div class="note">여행에 쓴 돈은 내역에서 주머니를 <b>✈️ 특별</b>로 해 두면 여기에 자동으로 더해져요.</div>
+      </details>
+    </div>`;
+}
 let goalEdit = null;
 function openGoal(id){
   const g = id ? S.goals.find(x=>x.id===id) : null;
   goalEdit = Object.assign({id:null, name:'', icon:'🎯', target:'', saved:0, monthly:'', log:[]}, g||{});
   $('#glName').value = goalEdit.name; $('#glIcon').value = goalEdit.icon; $('#glTarget').value = goalEdit.target||'';
   $('#glSaved').value = goalEdit.saved||''; $('#glMonthly').value = goalEdit.monthly||''; $('#glSecret').checked = !!goalEdit.secret;
+  $('#glTrip').checked = !!goalEdit.trip; $('#glBudget').value = (goalEdit.trip && goalEdit.trip.budget) || ''; $('#glTripBox').hidden = !goalEdit.trip;
   $('#glDel').style.display = g ? '' : 'none';
   $('#goalSheet').classList.add('on');
 }
 $('#addGoal').onclick = ()=>openGoal(null);
+$('#glTrip').onchange = ()=>{ $('#glTripBox').hidden = !$('#glTrip').checked; };
 $('#glClose').onclick = ()=>$('#goalSheet').classList.remove('on');
 $('#glSave').onclick = ()=>{
   const name = $('#glName').value.trim(), target = toNum($('#glTarget').value);
   if(!name || !target){ toast('이름과 목표 금액을 넣어주세요'); return; }
   const g = Object.assign(goalEdit, {name, icon:$('#glIcon').value.trim()||'🎯', target, saved:toNum($('#glSaved').value), monthly:toNum($('#glMonthly').value), secret:$('#glSecret').checked});
+  if($('#glTrip').checked){
+    const before = S.goals.find(x=>x.id===g.id);
+    const estChanged = !before || !before.trip || before.target !== target; // 앞으로 쓸 돈 예상을 고치면 오늘부터 다시 계산
+    g.trip = {budget: toNum($('#glBudget').value), asOf: estChanged ? todayStr() : g.trip.asOf};
+  } else delete g.trip;
   putById(S.goals, g);
   save(); $('#goalSheet').classList.remove('on'); renderAll(); toast('🎯 목표를 저장했어요');
 };
