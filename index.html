@@ -2509,6 +2509,13 @@ $('#bSave').onclick = ()=>{
   save(); $('#budgetSheet').classList.remove('on'); renderAll(); toast('🐰 예산을 정했어요!');
 };
 
+/* 고치던 항목(복사본)을 목록의 원래 자리에 되돌려 넣기. 새 항목이면 맨 뒤에 추가 */
+function putById(list, item){
+  if(!item.id){ item.id = uid(); list.push(item); return; }
+  const i = list.findIndex(x=>x.id===item.id);
+  if(i >= 0) list[i] = item; else list.push(item);
+}
+
 /* 고정지출 편집 */
 let fxEdit = null;
 function catOptions(sel, cur){ sel.innerHTML = S.cats.filter(c=>c.type==='expense').map(c=>`<option value="${c.id}" ${c.id===cur?'selected':''}>${c.icon} ${esc(c.name)}</option>`).join(''); }
@@ -2529,7 +2536,7 @@ $('#fxClose').onclick = ()=>$('#fixedSheet').classList.remove('on');
 $('#fxSave').onclick = ()=>{
   const name = $('#fxName').value.trim(); if(!name){ toast('이름을 넣어주세요'); return; }
   const f = Object.assign(fxEdit, {name, amount:toNum($('#fxAmount').value), day:Math.min(31,toNum($('#fxDay').value))||1, cat:$('#fxCat').value, match:$('#fxMatch').value.trim() || ($('#fxAuto').checked?'':name), auto:$('#fxAuto').checked, exact:$('#fxExact').checked, start:$('#fxStart').value, end:$('#fxEnd').value, account:$('#fxAcct').value});
-  if(!f.id){ f.id = uid(); S.fixed.push(f); }
+  putById(S.fixed, f);
   runAuto(); save(); $('#fixedSheet').classList.remove('on'); renderAll(); toast('📌 저장했어요');
 };
 $('#fxDel').onclick = ()=>{
@@ -2590,7 +2597,7 @@ $('#inSave').onclick = ()=>{
   const merchant = $('#inName').value.trim(), total = toNum($('#inTotal').value), months = toNum($('#inMonths').value);
   if(!merchant || !total || months<1){ toast('산 곳·총 금액·개월 수를 넣어주세요'); return; }
   const pp = Object.assign(inEdit, {merchant, total, months, bought:$('#inBought').value, first:$('#inFirst').value, card:$('#inCard').value.trim(), cat:$('#inCat').value});
-  if(!pp.id){ pp.id = uid(); S.inst.push(pp); }
+  putById(S.inst, pp);
   save(); $('#instSheet').classList.remove('on'); renderAll(); toast('🧾 저장했어요');
 };
 $('#inDel').onclick = ()=>{
@@ -2798,7 +2805,7 @@ $('#glSave').onclick = ()=>{
   const name = $('#glName').value.trim(), target = toNum($('#glTarget').value);
   if(!name || !target){ toast('이름과 목표 금액을 넣어주세요'); return; }
   const g = Object.assign(goalEdit, {name, icon:$('#glIcon').value.trim()||'🎯', target, saved:toNum($('#glSaved').value), monthly:toNum($('#glMonthly').value), secret:$('#glSecret').checked});
-  if(!g.id){ g.id = uid(); S.goals.push(g); }
+  putById(S.goals, g);
   save(); $('#goalSheet').classList.remove('on'); renderAll(); toast('🎯 목표를 저장했어요');
 };
 $('#glDel').onclick = ()=>{ if(!confirm('이 목표를 지울까요?')) return; S.goals = S.goals.filter(x=>x.id!==goalEdit.id); save(); $('#goalSheet').classList.remove('on'); renderAll(); };
