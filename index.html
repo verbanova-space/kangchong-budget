@@ -126,9 +126,10 @@ h2{font-family:var(--cute);font-size:17px;margin:0 0 12px;color:var(--text);font
 /* 🧭 계획 탭 이동 메뉴 */
 .jumpbar{position:sticky;top:calc(env(safe-area-inset-top) + 22px);z-index:25;display:flex;gap:7px;overflow-x:auto;padding:8px 16px 10px;margin:-2px -16px 8px;background:linear-gradient(var(--bg) 86%,transparent);scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .jumpbar::-webkit-scrollbar{display:none}
+.jumpbar[hidden]{display:none}
 .jumpbar button{flex:none;padding:8px 13px;border-radius:99px;font-family:var(--cute);font-size:14px;background:var(--card);border:2px solid var(--line);color:var(--dim);white-space:nowrap}
 .jumpbar button.on{background:var(--accent);border-color:var(--accent);color:#fff}
-#page-plan .card{scroll-margin-top:calc(env(safe-area-inset-top) + 78px)}
+.page .card{scroll-margin-top:calc(env(safe-area-inset-top) + 78px)}
 /* 📅 달력 */
 .seg{display:flex;gap:4px;background:var(--card);border:2px solid var(--line);border-radius:99px;padding:4px;margin:0 0 12px;box-shadow:var(--sticker)}
 .seg button{flex:1;padding:9px 0;border-radius:99px;font-family:var(--cute);font-size:16px;color:var(--dim)}
@@ -373,32 +374,30 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
 <section class="page" id="page-plan">
 <div class="wrap">
   <div class="monthnav"><button id="planPrev">‹</button><b id="planLabel"></b><button id="planNext">›</button></div>
-  <div class="jumpbar" id="planJump">
-    <button data-t="planBudget">🛒 생활비 한도</button><button data-t="cardFixed">📌 고정지출</button><button data-t="cardInst">🧾 할부</button><button data-t="tipsCard">💡 아껴볼 곳</button><button data-t="cardAcct">💸 통장별</button><button data-t="cardCalBox">💳 카드값</button><button data-t="cardGoal">🎯 목표</button>
-  </div>
-  <div class="card" id="planBudget"></div>
-  <div class="card" id="cardFixed">
+  <div class="jumpbar" id="planJump" hidden></div>
+  <div class="card" id="planBudget" data-jump="🛒 생활비 한도"></div>
+  <div class="card" id="cardFixed" data-jump="📌 고정지출">
     <div class="row between"><h2>📌 고정지출</h2><span><button class="lnk" id="findFixed">🔍 찾기</button> <button class="lnk" id="addFixed">＋ 추가</button></span></div>
     <div id="fixedList"></div>
   </div>
-  <div class="card" id="cardInst">
+  <div class="card" id="cardInst" data-jump="🧾 할부">
     <div class="row between"><h2>🧾 갚는 중인 할부</h2><button class="lnk" id="addInst">＋ 추가</button></div>
     <div id="instList"></div>
   </div>
-  <div class="card" id="tipsCard">
+  <div class="card" id="tipsCard" data-jump="💡 아껴볼 곳">
     <h2>💡 아껴볼 곳</h2>
     <div id="tipsBox"></div>
   </div>
-  <div class="card" id="cardAcct">
+  <div class="card" id="cardAcct" data-jump="💸 통장별">
     <div class="row between"><h2>💸 통장별 준비할 돈</h2><button class="lnk" id="acctSet">⚙️ 통장 설정</button></div>
     <div id="acctBox"></div>
   </div>
-  <div class="card" id="cardCalBox">
+  <div class="card" id="cardCalBox" data-jump="💳 카드값">
     <h2>💳 카드값 달력</h2>
     <p class="small dim" style="margin:-4px 0 8px">통장에서 빠져나갈 카드값이에요. 대부분 지난달에 쓴 돈이라, 예산과 따로 통장 잔고만 확인하면 돼요.</p>
     <div id="cardCal"></div>
   </div>
-  <div class="card" id="cardGoal">
+  <div class="card" id="cardGoal" data-jump="🎯 목표">
     <div class="row between"><h2>🎯 목표 저금통</h2><button class="lnk" id="addGoal">＋ 목표</button></div>
     <div id="goalList"></div>
   </div>
@@ -407,23 +406,24 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
 
 <!-- ============ 코치 ============ -->
 <section class="page" id="page-coach">
-<div class="wrap"><div id="coachBox"></div></div>
+<div class="wrap"><div class="jumpbar" id="coachJump" hidden></div><div id="coachBox"></div></div>
 </section>
 
 <!-- ============ 설정 ============ -->
 <section class="page" id="page-settings">
 <div class="wrap">
-  <div class="card">
+  <div class="jumpbar" id="setJump" hidden></div>
+  <div class="card" data-jump="📂 불러오기">
     <h2>📂 카드 내역 불러오기</h2>
     <p class="small dim" style="margin:0 0 10px">카드사 홈페이지·앱에서 받은 이용내역 엑셀(.xls·.xlsx·.csv)을 한꺼번에 넣어요. 파일은 이 폰 안에서만 읽고 어디로도 보내지 않아요.</p>
     <button class="btn ghost" id="openImport2" style="width:100%">엑셀 파일 고르기</button>
   </div>
-  <div class="card">
+  <div class="card" data-jump="💰 예산">
     <h2>예산</h2>
     <button class="btn ghost" id="goPlanBudget" style="width:100%">🗓️ 예산 정하기</button>
     <div class="row" style="margin-top:10px"><span class="small dim" style="white-space:nowrap">매월 시작일</span><select id="startDay"></select></div>
   </div>
-  <div class="card">
+  <div class="card" data-jump="🏷️ 카테고리">
     <h2>카테고리</h2>
     <div id="catList"></div>
     <div class="row" style="margin-top:8px">
@@ -432,20 +432,20 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
       <button class="btn ghost" id="addCat">추가</button>
     </div>
   </div>
-  <div class="card">
+  <div class="card" data-jump="⭐ 즐겨찾기">
     <h2>즐겨찾기 관리</h2>
     <div id="favList"></div>
   </div>
-  <div class="card">
+  <div class="card" data-jump="🔖 자동 분류">
     <h2>가게 → 카테고리 자동 분류</h2>
     <p class="small dim" style="margin:0 0 6px">문자 붙여넣기에서 카테고리를 고르면 자동으로 기억해요.</p>
     <div id="ruleList"></div>
   </div>
-  <div class="card" id="themeCard">
+  <div class="card" id="themeCard" data-jump="🎨 앱 모양">
     <h2>🎨 앱 모양</h2>
     <div class="themepick" id="themePick"><button data-t="xmas">🎄 크리스마스</button><button data-t="classic">🌸 기본 분홍</button></div>
   </div>
-  <div class="card" id="syncCard" hidden>
+  <div class="card" id="syncCard" data-jump="☁️ 서버 저장" hidden>
     <h2>☁️ 서버 저장</h2>
     <p class="small dim" style="margin:0 0 8px">로그인한 기기끼리 기록이 자동으로 맞춰져요. 사진은 지금처럼 이 기기에만 있어요.</p>
     <div id="syncInfo" class="small" style="margin:0 0 10px"></div>
@@ -455,7 +455,7 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
       <button class="btn danger" id="syncLogout">로그아웃</button>
     </div>
   </div>
-  <div class="card">
+  <div class="card" data-jump="💾 백업">
     <h2>💾 백업</h2>
     <p class="small dim" style="margin:0 0 8px">데이터는 이 폰에만 저장돼요. 내역·설정·사진을 파일 하나로 만들어 <b>구글 드라이브나 카톡 ‘나에게 보내기’</b>로 보내두면 폰을 잃어버려도 복구할 수 있어요.</p>
     <div id="backupInfo" class="small" style="margin:0 0 10px"></div>
@@ -822,6 +822,7 @@ const Sync = {
   render(){
     const card = $('#syncCard'), el = $('#syncInfo'); if(!card || !el) return;
     card.hidden = !this.on && !this.meta().email;
+    try{ refreshJumps(); }catch(e){}
     const m = this.meta();
     const when = m.savedAt ? new Date(m.savedAt).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) : '';
     const label = {ok:`✅ 서버에 저장됨${when?' · '+when:''}`, saving:'⏳ 저장하는 중…', offline:'📴 인터넷이 끊겨서 이 기기에만 저장 중 (연결되면 자동으로 올라가요)', error:'⚠️ 서버에 저장하지 못했어요. 잠시 뒤 다시 할게요', local:'이 기기에만 저장 중'}[this.state] || '';
@@ -2986,7 +2987,8 @@ function meter(label, value, goodText, state, advice){
   const em = state==='good' ? '😊' : state==='warn' ? '🙂' : '😥';
   return `<div class="prow"><span class="st" style="background:transparent;font-size:20px">${em}</span><span class="txt" style="white-space:normal"><b>${label} <span class="money" style="color:${col}">${value}</span></b><span>${goodText} · ${advice}</span></span></div>`;
 }
-function renderCoach(){
+function renderCoach(){ renderCoachInner(); refreshJumps(); }
+function renderCoachInner(){
   const box = $('#coachBox'); if(!box) return;
   const d = coachData(), prof = S.profile || {};
   if(!d.income){
@@ -3006,7 +3008,7 @@ function renderCoach(){
   box.innerHTML = `
   <div class="card"><div class="sum">${pigSVG(phase==='hold'?'normal':'happy')}<div class="bubble">${bubble}</div></div></div>
 
-  <div class="card"><h2>💯 우리 집 재정 건강</h2>
+  <div class="card" data-jump="💯 재정 건강"><h2>💯 우리 집 재정 건강</h2>
     ${meter('고정비 비율', Math.round(d.fixedRatio*100)+'%', '50% 이하가 좋아요', fixState, `대출·관리비·보험·할부·엄마 생활비가 수입의 ${Math.round(d.fixedRatio*100)}%예요${fixState!=='good'?'. 구독·렌탈부터 줄여봐요':''}`)}
     ${meter('생활비', won(Math.round(d.nowLiving/10000)*10000), `목표 ${won(d.target)}`, livState, livState==='good'?'잘 지키고 있어요':`지금 속도면 목표보다 ${won(Math.max(0,Math.round((d.nowLiving-d.target)/10000)*10000))} 많아요`)}
     ${meter('저축률', Math.round(d.saveRate*100)+'%', '20% 이상이 목표', saveState, `생활비를 목표대로 쓰면 한 달 ${won(Math.round(d.plannedSave/10000)*10000)} 저축 가능`)}
@@ -3014,7 +3016,7 @@ function renderCoach(){
     <div class="small dim" style="margin-top:8px">💡 할부는 ${d.bigEnd?`큰 것이 ${d.bigEnd.slice(0,4)}년 ${+d.bigEnd.slice(5,7)}월에`:''} 끝나고, 작은 것까지 모두 ${d.lastInst?d.lastInst.slice(0,4)+'년 '+(+d.lastInst.slice(5,7))+'월':'-'}에 끝나요.</div>
   </div>
 
-  <div class="card"><h2>📐 한 달 돈 나누기 (할부가 줄어든 평소 달)</h2>
+  <div class="card" data-jump="📐 돈 나누기"><h2>📐 한 달 돈 나누기 (할부가 줄어든 평소 달)</h2>
     <div class="calc">
       <span>두 분 수입</span><span class="money">${won(d.income)}</span>
       <span class="dim">− 🌹 엄마</span><span class="money dim">${won(d.mom)}</span>
@@ -3027,7 +3029,7 @@ function renderCoach(){
     <p class="small dim" style="margin:8px 0 0">보너스(명절휴가비·정근수당·성과급)는 생활비에 섞지 말고 전부 아래 예비비·목표에 넣는 게 규칙이에요.</p>
   </div>
 
-  <div class="card"><h2>🐿️ 항목별로 미리 모아둘 돈 (예비비)</h2>
+  <div class="card" data-jump="🐿️ 예비비"><h2>🐿️ 항목별로 미리 모아둘 돈 (예비비)</h2>
     <p class="small dim" style="margin:-4px 0 8px">2인 가족 + 내년 아기 계획 기준이에요. 버튼을 누르면 🎯 목표 저금통에 생겨요.</p>
     ${funds.map(f=>{ const has = S.goals.some(g=>g.name===f.name || (f.key==='emer' && /비상금/.test(g.name)) || (f.key==='secret' && g.secret));
       return `<div class="filebox" style="margin-bottom:8px">
@@ -3039,7 +3041,7 @@ function renderCoach(){
     <p class="small dim" style="margin:6px 0 0">한 달에 다 못 모으면: 비상금 → 출산 준비금 → 경조사 순서로 먼저 채우고, 나머지는 보너스로 채워요.</p>
   </div>
 
-  <div class="card"><h2>✂️ 생활비 다이어트 (지금 → 목표)</h2>
+  <div class="card" data-jump="✂️ 다이어트"><h2>✂️ 생활비 다이어트 (지금 → 목표)</h2>
     ${d.cats.length ? d.cats.map(x=>`<div class="catrow"><span style="width:104px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${cat(x.c).icon} ${esc(cat(x.c).name)}</span><span class="money dim" style="flex:1;text-align:right">${won(x.now)}</span><span style="width:24px;text-align:center">→</span><span class="money" style="width:92px;text-align:right;color:${x.goal<x.now?'var(--green)':'var(--text)'}">${won(x.goal)}</span></div>`).join('') +
       `<div class="subtotal"><span>합계</span><span class="money">${won(d.nowLiving)} → ${won(d.cats.reduce((s,x)=>s+x.goal,0))}</span></div>
       <ul class="small" style="margin:10px 0 0;padding-left:18px;line-height:1.7">
@@ -3050,7 +3052,7 @@ function renderCoach(){
       </ul>` : '<p class="small dim" style="margin:0">내역이 쌓이면 분야별 목표를 보여드려요.</p>'}
   </div>
 
-  <div class="card"><h2>🗺️ 우리 집 재정 로드맵</h2>
+  <div class="card" data-jump="🗺️ 로드맵"><h2>🗺️ 우리 집 재정 로드맵</h2>
     ${[
       ['💪','지금 ~ '+(d.bigEnd?(+d.bigEnd.slice(5,7))+'월':'할부 끝'), '버티기', '새 할부 만들지 않기 · 생활비 아끼기 · 비상금은 꺼내 쓰지 않기'],
       ['🌱',(d.bigEnd?(+addMonths(d.bigEnd,1).slice(5,7))+'월':'그다음')+' ~ 임신 전', '모으기', `생활비 ${won(d.target)} · 매달 비상금·출산준비금·경조사 통장 채우기 · 보너스는 전부 목표로`],
@@ -3136,7 +3138,7 @@ function showPage(name){
   document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on', p.id==='page-'+name));
   $('#tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.page===name));
   window.scrollTo(0,0);
-  if(name==='plan' && window.markPlanJump) window.markPlanJump();
+  refreshJumps();
 }
 $('#tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
 $('#typebar').querySelectorAll('button').forEach(b=>b.onclick=()=>setType(b.dataset.type));
@@ -3145,7 +3147,38 @@ $('#prevM').onclick = ()=>{ selected.clear(); viewDate = new Date(periodOf(viewD
 $('#nextM').onclick = ()=>{ selected.clear(); viewDate = new Date(periodOf(viewDate).end.getTime() + 86400000); renderList(); };
 document.querySelectorAll('.sheet-bg').forEach(bg=>bg.addEventListener('click', e=>{ if(e.target===bg) bg.classList.remove('on'); }));
 
-function renderAll(){ renderSummary(); renderCatChips(); renderFavs(); renderList(); renderPlan(); renderGoals(); renderCoach(); renderSettings(); renderBackupInfo(); }
+function makeJump(pageSel, barSel){
+  const page = $(pageSel), bar = $(barSel);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let btns = [], tick = 0, forced = null; // forced: 방금 누른 칸 (손으로 다시 움직이기 전까지 켜 둠)
+  function mark(){
+    tick = 0;
+    if(!btns.length || !page.classList.contains('on')) return;
+    let cur = btns[0];
+    btns.forEach(b=>{ const el = document.getElementById(b.dataset.t); if(el && el.getBoundingClientRect().top <= 120) cur = b; });
+    if(window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) cur = btns[btns.length-1]; // 맨 끝까지 내리면 마지막 칸
+    if(forced && btns.includes(forced)) cur = forced;
+    btns.forEach(b=>b.classList.toggle('on', b===cur));
+    const bl = bar.getBoundingClientRect(), cl = cur.getBoundingClientRect();
+    if(cl.left < bl.left + 8 || cl.right > bl.right - 8) bar.scrollTo({left: cur.offsetLeft - bar.clientWidth/2 + cur.clientWidth/2});
+  }
+  function build(){
+    if(!page.classList.contains('on')) return;
+    const cards = [...page.querySelectorAll('.card[data-jump]')].filter(c=>c.offsetParent !== null);
+    cards.forEach((c,i)=>{ if(!c.id) c.id = `${page.id}-j${i}`; });
+    bar.innerHTML = cards.map(c=>`<button data-t="${c.id}">${esc(c.dataset.jump)}</button>`).join('');
+    btns = [...bar.querySelectorAll('button')];
+    btns.forEach(b=>b.onclick = ()=>{ const el = document.getElementById(b.dataset.t); forced = b; if(el) el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block:'start'}); mark(); });
+    bar.hidden = btns.length < 2;
+    mark();
+  }
+  addEventListener('scroll', ()=>{ if(!tick) tick = requestAnimationFrame(mark); }, {passive:true});
+  ['wheel','touchstart','keydown'].forEach(ev=>addEventListener(ev, ()=>{ if(forced){ forced = null; if(!tick) tick = requestAnimationFrame(mark); } }, {passive:true}));
+  (window.jumpList = window.jumpList || []).push({build, mark});
+}
+function refreshJumps(){ (window.jumpList || []).forEach(j=>j.build()); }
+
+function renderAll(){ renderSummary(); renderCatChips(); renderFavs(); renderList(); renderPlan(); renderGoals(); renderCoach(); renderSettings(); renderBackupInfo(); refreshJumps(); }
 
 runAuto();
 buildKeypad();
@@ -3165,27 +3198,11 @@ $('#themePick').querySelectorAll('button').forEach(b=>b.onclick=()=>setTheme(b.d
 $('#themePick').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.t===(isXmas()?'xmas':'classic')));
 $('#themeColor').content = isXmas() ? '#FBF4EA' : '#FFF7F0';
 
-// 🧭 계획 탭 이동 메뉴
-(function(){
-  const bar = $('#planJump'); if(!bar) return;
-  const btns = [...bar.querySelectorAll('button')];
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  btns.forEach(b=>b.onclick = ()=>{ const el = document.getElementById(b.dataset.t); if(el) el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block:'start'}); });
-  let tick = 0;
-  function mark(){
-    tick = 0;
-    if(!$('#page-plan').classList.contains('on')) return;
-    const line = 120; let cur = btns[0];
-    btns.forEach(b=>{ const el = document.getElementById(b.dataset.t); if(el && el.getBoundingClientRect().top <= line) cur = b; });
-    if(window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) cur = btns[btns.length-1]; // 맨 끝까지 내리면 마지막 칸
-    btns.forEach(b=>b.classList.toggle('on', b===cur));
-    const bl = bar.getBoundingClientRect(), cl = cur.getBoundingClientRect();
-    if(cl.left < bl.left + 8 || cl.right > bl.right - 8) bar.scrollTo({left: cur.offsetLeft - bar.clientWidth/2 + cur.clientWidth/2, behavior:'auto'});
-  }
-  addEventListener('scroll', ()=>{ if(!tick) tick = requestAnimationFrame(mark); }, {passive:true});
-  addEventListener('resize', mark);
-  window.markPlanJump = mark; mark();
-})();
+// 🧭 이동 메뉴: 카드에 data-jump 이름표를 달면 메뉴 칸이 자동으로 생겨요
+makeJump('#page-plan', '#planJump');
+makeJump('#page-coach', '#coachJump');
+makeJump('#page-settings', '#setJump');
+refreshJumps();
 
 // 📅 달력 / 📒 내역 전환 (마지막에 본 걸 기억)
 $('#listSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>setListView(b.dataset.v));
