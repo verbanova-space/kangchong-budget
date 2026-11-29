@@ -367,15 +367,11 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
 <section class="page" id="page-plan">
 <div class="wrap">
   <div class="monthnav"><button id="planPrev">‹</button><b id="planLabel"></b><button id="planNext">›</button></div>
-  <div class="card" id="planBudget"></div>
-  <div class="card">
-    <div class="row between"><h2>🎯 목표 저금통</h2><button class="lnk" id="addGoal">＋ 목표</button></div>
-    <div id="goalList"></div>
-  </div>
   <div class="card">
     <div class="row between"><h2>📌 고정지출</h2><span><button class="lnk" id="findFixed">🔍 찾기</button> <button class="lnk" id="addFixed">＋ 추가</button></span></div>
     <div id="fixedList"></div>
   </div>
+  <div class="card" id="planBudget"></div>
   <div class="card">
     <div class="row between"><h2>🧾 갚는 중인 할부</h2><button class="lnk" id="addInst">＋ 추가</button></div>
     <div id="instList"></div>
@@ -392,6 +388,10 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
     <h2>💳 카드값 달력</h2>
     <p class="small dim" style="margin:-4px 0 8px">통장에서 빠져나갈 카드값이에요. 대부분 지난달에 쓴 돈이라, 예산과 따로 통장 잔고만 확인하면 돼요.</p>
     <div id="cardCal"></div>
+  </div>
+  <div class="card">
+    <div class="row between"><h2>🎯 목표 저금통</h2><button class="lnk" id="addGoal">＋ 목표</button></div>
+    <div id="goalList"></div>
   </div>
 </div>
 </section>
