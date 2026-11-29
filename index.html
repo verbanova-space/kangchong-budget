@@ -233,7 +233,7 @@ input[type=date]{min-width:0}
 .prow .txt{flex:1;min-width:0}
 .prow .txt b{display:block;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .prow .txt span{font-size:12px;color:var(--dim)}
-.prow.past{opacity:.55}
+.prow.past{opacity:.62}
 .calc{display:grid;grid-template-columns:1fr auto;gap:6px 10px;font-size:14.5px;align-items:center}
 .calc .money{font-size:16px}
 .calc .eq{border-top:2px solid var(--line);padding-top:8px;margin-top:2px}
@@ -776,6 +776,7 @@ function load(){
     caps: d.caps || [],
     bills: d.bills || [],   // 카드사 앱에서 확인한 결제예정금액 (직접 입력)
     lastBackup: d.lastBackup || 0,
+    migr: d.migr || 0,
   };
 }
 function save(){
@@ -2368,6 +2369,17 @@ function renderPlan(){
       <span class="money">${won(ok?r.paidSum:f.amount)}</span></button>`;
   }).join('') + `<div class="subtotal"><span>우리집 ${won(pl.homeFixed)}${rows.some(r=>r.f.pocket==='mom')?' · 엄마 '+won(rows.filter(r=>r.f.pocket==='mom').reduce((s,r)=>s+r.value,0)):''}</span><span>${rows.filter(r=>r.paid.length).length}/${rows.length} 냄</span></div>`
     : '<p class="small dim" style="margin:0">아직 없어요. 🔍 찾기를 누르면 내역에서 찾아드려요.</p>';
+  // 이 달에는 안 나가는 고정지출 (곧 시작하거나 이미 끝난 것)도 찾아서 고칠 수 있게
+  const others = S.fixed.filter(f=>!fixedActive(f, pl.ym)).sort((x,y)=>(y.start||'').localeCompare(x.start||''));
+  if(others.length){
+    const ymTxt = v => `${+v.slice(0,4)===+pl.ym.slice(0,4) ? '' : v.slice(0,4)+'년 '}${+v.slice(5,7)}월`;
+    $('#fixedList').innerHTML += `<div class="subtotal" style="margin-top:12px"><span>이 달엔 안 나가요</span><span>${others.length}개</span></div>` + others.map(f=>{
+      const later = f.start && pl.ym < f.start;
+      return `<button class="prow past" data-id="${f.id}"><span class="st">${later?'⏳':'⏹'}</span>
+        <span class="txt"><b>${POCKETS[f.pocket||'home'].icon} ${esc(f.name)}</b><span>${later ? ymTxt(f.start)+'부터' : ymTxt(f.end)+'까지'} · 매달 ${f.day?f.day+'일':''}${f.auto?' · 자동 기록':''}</span></span>
+        <span class="money">${won(f.amount)}</span></button>`;
+    }).join('');
+  }
   $('#fixedList').querySelectorAll('.prow').forEach(b=>b.onclick=()=>openFixed(b.dataset.id));
 
   // 할부
@@ -2510,10 +2522,37 @@ $('#bSave').onclick = ()=>{
 };
 
 /* 고치던 항목(복사본)을 목록의 원래 자리에 되돌려 넣기. 새 항목이면 맨 뒤에 추가 */
+/* 한 번만 도는 데이터 정리. 이미 직접 고친 값은 건드리지 않아요. */
+function migrate(){
+  if((S.migr||0) >= 1) return;
+  const notes = [];
+  const al = S.fixed.find(f=>f.name==='남편 용돈' && f.amount===250000);
+  if(al){ al.amount = 200000; refreshAutoTx(al); notes.push('남편 용돈 20만원'); }
+  const ph = S.fixed.find(f=>f.name==='남편 폰 (KT) · 11월까지' && f.end==='2026-11');
+  if(ph){ ph.name = '남편 폰 (KT)'; ph.end = ''; notes.push('남편 폰 12월부터 계속'); }
+  S.migr = 1;
+  if(notes.length){ runAuto(); save(); renderAll(); toast('📌 ' + notes.join(' · ') + '으로 바꿨어요'); }
+  else { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} } // 바뀐 게 없으면 서버로 올리지 않고 표시만 남겨요
+}
 function putById(list, item){
   if(!item.id){ item.id = uid(); list.push(item); return; }
   const i = list.findIndex(x=>x.id===item.id);
   if(i >= 0) list[i] = item; else list.push(item);
+}
+
+/* 고쳐도 지난 달 기록은 그대로 두고, 이번 달부터의 자동 기록은 새 값으로 맞추기 */
+function refreshAutoTx(f){
+  const curYm = ymOf(new Date()), today = todayStr();
+  S.tx = S.tx.filter(t=>{
+    if(!(t.fixedId===f.id && t.auto)) return true;
+    const ym = monthKey(t.date);
+    if(ym < curYm) return true;                        // 지난 달 기록은 그대로
+    if(!f.amount || !fixedActive(f, ym)) return false; // 기간이 바뀌어 그 달이 빠지면 지움
+    const date = addMonths(ym+'-'+pad(f.day||1), 0);
+    if(date > today) return false;                     // 날짜가 앞으로 밀리면 그날이 될 때 다시 기록돼요
+    Object.assign(t, {amount:f.amount, cat:f.cat||'etc', memo:f.name, date, pocket:f.pocket||'home'});
+    return true;
+  });
 }
 
 /* 고정지출 편집 */
@@ -2535,9 +2574,13 @@ $('#addFixed').onclick = ()=>openFixed(null);
 $('#fxClose').onclick = ()=>$('#fixedSheet').classList.remove('on');
 $('#fxSave').onclick = ()=>{
   const name = $('#fxName').value.trim(); if(!name){ toast('이름을 넣어주세요'); return; }
+  const amt = toNum($('#fxAmount').value); if(!amt){ toast('매달 금액을 넣어주세요'); return; }
+  const dayIn = toNum($('#fxDay').value); if(dayIn<1 || dayIn>31){ toast('나가는 날은 1~31일 사이로 넣어주세요'); return; }
+  if($('#fxStart').value && $('#fxEnd').value && $('#fxEnd').value < $('#fxStart').value){ toast('끝 달이 시작 달보다 빨라요'); return; }
   const f = Object.assign(fxEdit, {name, amount:toNum($('#fxAmount').value), day:Math.min(31,toNum($('#fxDay').value))||1, cat:$('#fxCat').value, match:$('#fxMatch').value.trim() || ($('#fxAuto').checked?'':name), auto:$('#fxAuto').checked, exact:$('#fxExact').checked, start:$('#fxStart').value, end:$('#fxEnd').value, account:$('#fxAcct').value});
   putById(S.fixed, f);
-  runAuto(); save(); $('#fixedSheet').classList.remove('on'); renderAll(); toast('📌 저장했어요');
+  refreshAutoTx(f); runAuto(); save(); $('#fixedSheet').classList.remove('on'); renderAll();
+  toast(`📌 ${f.name} 매달 ${won(f.amount)} · ${f.day}일로 저장했어요`);
 };
 $('#fxDel').onclick = ()=>{
   if(!confirm('이 고정지출을 지울까요? (이미 기록된 내역은 남아요)')) return;
@@ -3121,7 +3164,7 @@ $('#syncNow').onclick = ()=>Sync.pull();
 $('#syncLogout').onclick = ()=>Sync.logout();
 $('#syncHistory').onclick = ()=>Sync.restoreHistory();
 Sync.render();
-Sync.start();
+Sync.start().then(migrate, migrate); // 서버에서 최신 기록을 받은 뒤에 정리
 
 // 문자 앱에서 '공유'로 들어온 경우
 (function(){
