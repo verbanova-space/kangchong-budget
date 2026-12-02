@@ -83,6 +83,15 @@ h2{font-family:var(--cute);font-size:17px;margin:0 0 12px;color:var(--text);font
 .pig.wiggle{animation:wiggle 2.8s ease-in-out infinite}
 @keyframes wiggle{0%,90%,100%{transform:rotate(0)}93%{transform:rotate(-6deg)}96%{transform:rotate(6deg)}}
 .bubble{position:relative;background:var(--accent-soft);border-radius:16px;padding:9px 12px;font-size:14px;line-height:1.4;flex:1}
+#summary .pig, #summary .bubble{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.bubble .more{display:block;margin-top:4px;font-size:12px;font-weight:700;color:var(--accent-deep)}
+.advh{margin:16px 0 6px;font-size:15px}
+.advp{margin:4px 0;font-size:14px;line-height:1.55}
+.advrow{padding:9px 0;border-top:1px dashed var(--line);font-size:14px;line-height:1.5}
+.advrow small{font-weight:400}
+.advbar{position:relative;margin:4px 0 6px}
+.advbar .bar{margin:0}
+.advbar s{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--text);border-radius:2px;opacity:.55}
 .bubble:before{content:'';position:absolute;left:-7px;top:50%;margin-top:-7px;border:7px solid transparent;border-left:0;border-right-color:var(--accent-soft)}
 .today-label{font-size:13px;color:var(--dim);margin-top:14px}
 .today-big{font-family:var(--cute);font-size:38px;line-height:1.15;margin:2px 0 2px}
@@ -699,6 +708,13 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
     <button class="btn ghost" id="selDone" style="padding:9px 12px">완료</button>
   </div>
 </div>
+<div class="sheet-bg" id="adviceSheet">
+  <div class="sheet">
+    <h3>🐰 토끼의 조언</h3>
+    <div id="adviceBody"></div>
+    <div class="row sheet-foot"><button class="btn ghost" id="adviceClose" style="flex:1">고마워!</button></div>
+  </div>
+</div>
 <div class="sheet-bg" id="catSheet">
   <div class="sheet">
     <h3>🏷️ 어떤 분류로 바꿀까요?</h3>
@@ -1087,7 +1103,7 @@ function renderSummary(){
       <div class="today-big">${won(spent)}</div>
       <div class="small dim">오늘 ${won(todayAll)} · <a href="#" id="goBudget" style="color:var(--accent-deep);font-weight:700">예산 정하기 →</a></div>`;
   }
-  $('#summary').innerHTML = `<div class="sum">${pigSVG(mood)}<div class="bubble">${esc(line)}</div></div>` + html;
+  $('#summary').innerHTML = `<div class="sum">${pigSVG(mood)}<div class="bubble">${esc(line)}<span class="more">🥕 눌러서 조언 듣기 ›</span></div></div>` + html;
   const gb = $('#goBudget'); if(gb) gb.onclick = e => { e.preventDefault(); showPage('plan'); openBudget(); };
   const gg = $('#goGoals'); if(gg) gg.onclick = ()=>showPage('plan');
   renderAlerts();
@@ -1097,7 +1113,7 @@ function renderSummaryCap(){
   const first = (S.caps||[]).map(c=>c.from).sort()[0];
   if(first && monthKey(ymd(p.start)) < first){ // 계획 시작 전: 준비 기간
     const fp = periodOf(new Date(first+'-15T00:00')), days = Math.round((fp.end-fp.start)/86400000)+1, fc = capPlan(fp);
-    $('#summary').innerHTML = `<div class="sum">${pigSVG('happy')}<div class="bubble">${+first.slice(5,7)}월 1일부터 새 출발이야! 지금은 준비 기간이라, 계산은 ${+first.slice(5,7)}월부터 할게 🥕</div></div>
+    $('#summary').innerHTML = `<div class="sum">${pigSVG('happy')}<div class="bubble">${+first.slice(5,7)}월 1일부터 새 출발이야! 지금은 준비 기간이라, 계산은 ${+first.slice(5,7)}월부터 할게 🥕<span class="more">🥕 눌러서 조언 듣기 ›</span></div></div>
       <div class="today-label">${+first.slice(5,7)}월 생활비 한도</div>
       <div class="today-big">${won(fc.cap)}</div>
       <div class="small dim">하루 약 ${won((fc.cap - fc.unpaid)/days)} · 관리비·통신·보험·남편 용돈 ${won(fc.unpaid)}은 미리 빼둔 금액</div>
@@ -1118,7 +1134,7 @@ function renderSummaryCap(){
   else if(!cp.today){ mood='happy'; line=pick(LINES.empty); }
   else if(leftToday < daily*.5){ mood='normal'; line=pick(LINES.normal); }
   else { mood='happy'; line=pick(LINES.happy); }
-  $('#summary').innerHTML = `<div class="sum">${pigSVG(mood)}<div class="bubble">${esc(line)}</div></div>
+  $('#summary').innerHTML = `<div class="sum">${pigSVG(mood)}<div class="bubble">${esc(line)}<span class="more">🥕 눌러서 조언 듣기 ›</span></div></div>
     <div class="today-label">오늘 쓸 수 있는 돈</div>
     <div class="today-big" style="color:${leftToday<0?'var(--red)':'var(--text)'}">${won(leftToday)}</div>
     <div class="small dim">하루 ${won(daily)} 중 ${won(cp.today)} 썼어요 · ${daysLeft}일 남음</div>
@@ -2834,6 +2850,106 @@ function renderTips(){
     : '<p class="small dim" style="margin:0">지금은 눈에 띄게 아낄 곳이 없어요. 잘하고 있어요! 🐰</p>';
 }
 
+/* ================= 🐰 토끼 조언 (홈 토끼를 누르면) =================
+   - 생활비(한도 안에서 고정지출 뺀 '자유롭게 쓰는 돈') 기준으로 지금까지 속도, 앞으로 하루에 쓸 돈, 줄일 곳, 꿀팁 */
+const ADV_TIPS = {
+  food:['🛒 장 보기 전에 냉장고 안을 사진 한 장 찍어 가면 있는 걸 또 사는 일이 줄어요.','🥬 일주일 식단을 대충 정하고 목록에 있는 것만 사 보세요.','🌙 마트 마감 할인 시간(보통 저녁 늦게)을 노리면 반찬·빵이 싸요.','🍙 배고플 때 장 보면 더 사게 돼요. 먹고 가기!'],
+  cafe:['☕ 텀블러를 가져가면 할인해 주는 카페가 많아요.','☕ 카페는 "주 2번"처럼 횟수를 정해 두면 마음 편하게 줄어요.','🫖 원두나 캡슐 한 봉이면 집에서 몇 주는 마실 수 있어요.'],
+  shopping:['🛍️ 장바구니에 담고 24시간 뒤에 다시 보면 절반은 안 사게 돼요.','📦 무료배송 금액 맞추려고 더 담지 않기!','📝 "필요한 것 목록"에 없는 건 이번 달은 보류해요.'],
+  living:['🧴 생필품은 떨어지기 전에 목록에 적어 두고 한 번에 사면 덜 새요.','🧻 대용량이 늘 싸지는 않아요. 단위 가격(100g당)을 비교해 보세요.'],
+  transport:['🚌 K-패스 카드를 쓰면 대중교통비 일부를 돌려받을 수 있어요.','🚕 택시는 "늦었을 때만" 같은 나만의 규칙을 정해 보세요.'],
+  culture:['🎬 매달 마지막 수요일 "문화가 있는 날"엔 영화·전시 할인이 많아요.','📚 도서관 전자책·오디오북은 무료예요.'],
+  gift:['🎁 선물은 사람마다 예산을 먼저 정하고 고르면 넘치지 않아요.'],
+  health:['💊 병원·약값은 아끼기보다 예비비에서 쓰는 게 맞아요. 대신 실손보험 청구는 꼭 챙기세요.'],
+  etc:['🔎 "기타"가 많으면 어디에 쓰는지 흐려져요. 분류를 정해 주면 줄일 곳이 더 잘 보여요.'],
+  delivery:['🛵 배달 대신 포장하면 배달비가 안 들고 포장 할인도 있어요.','🛵 배달은 "주말에 한 번"처럼 정해 두면 확 줄어요.'],
+  general:['📅 일주일에 두 번 "무지출 데이"를 만들어 보세요.','🔔 카드 결제 알림을 켜 두면 쓰는 순간 한 번 더 생각하게 돼요.','💳 주말 전날 밤에 "남은 돈"을 한 번 보고 주말 계획을 세워요.','🐿️ 남는 돈은 달이 끝나기 전에 예비비·목표 저금통으로 먼저 옮겨 두세요.'],
+  dec:['🎄 연말 모임은 이번 달 횟수와 한 번에 쓸 돈을 미리 정해 두세요.','🎁 크리스마스 선물은 총 예산부터 정하고 사람별로 나눠요.'],
+};
+function advCatOf(t){ return TIP_GROUPS[0].re.test(t.merchant||t.memo||'') ? 'delivery' : t.cat; }
+function adviceData(){
+  const now = new Date(), p = periodOf(now), td = todayStr();
+  const sum = arr => arr.reduce((a,t)=>a+t.amount,0);
+  const daysTotal = Math.round((p.end - p.start)/86400000) + 1;
+  const daysLeft = Math.max(1, Math.round((p.end - new Date(now.getFullYear(),now.getMonth(),now.getDate()))/86400000) + 1);
+  const daysPassed = daysTotal - daysLeft + 1;
+  const isVar = t => t.type==='expense' && pocketOf(t)==='home' && !t.inst && !matchFixed(t) && !(capMode() && (SINK_CATS.includes(t.cat) || BABY_CATS.includes(t.cat)));
+  const varOf = period => allTx().filter(t=>inPeriod(t,period) && isVar(t));
+  const varTx = varOf(p), varSpent = sum(varTx), today = sum(varTx.filter(t=>t.date===td));
+  let F = null, limit = 0;
+  if(capMode()){ const cp = capPlan(p); limit = cp.cap; if(cp.cap) F = cp.cap - (cp.spent - sum(varTx.filter(t=>!SINK_CATS.includes(t.cat)))) - cp.unpaid; }
+  else if(S.budget > 0){ F = planFor(p).living; limit = S.budget; }
+  // 분류별: 이번 달 vs 지난 석 달 평균(기록 있는 달만)
+  const byCat = list => list.reduce((m,t)=>{ const c = advCatOf(t); m[c]=(m[c]||0)+t.amount; return m; }, {});
+  const now1 = byCat(varTx), hist = []; let q = p;
+  for(let k=0;k<3;k++){ q = periodOf(new Date(q.start.getTime()-86400000)); const l = varOf(q); if(l.length) hist.push(byCat(l)); }
+  const avg = {}; hist.forEach(h=>Object.entries(h).forEach(([c,v])=>avg[c]=(avg[c]||0)+v/hist.length));
+  return {p, daysTotal, daysLeft, daysPassed, varSpent, today, F, limit, now:now1, avg, months:hist.length, tips: insights(p)};
+}
+function adviceHTML(){
+  const d = adviceData(), W = won, out = [];
+  const R = d.F===null ? null : d.F - (d.varSpent - d.today);         // 오늘 아침 기준 남은 돈
+  const daily = R===null ? 0 : Math.max(0, R/d.daysLeft), leftToday = daily - d.today;
+  const expect = d.F===null ? 0 : d.F*d.daysPassed/d.daysTotal, gap = d.varSpent - expect;
+  const proj = d.daysPassed>=3 ? Math.round(d.varSpent/d.daysPassed*d.daysTotal) : null;
+  let mood = 'happy', head;
+  if(d.F===null){ mood = 'normal'; head = '예산이나 생활비 한도를 정해 주면 하루에 얼마 쓰면 되는지 계산해 줄게! 🥕'; }
+  else if(R < 0 || d.varSpent > d.F){ mood = 'sad'; head = `이번 달 쓸 수 있는 돈을 ${W(d.varSpent - d.F)} 넘었어… 남은 날은 꼭 필요한 것만 쓰자 🥲`; }
+  else if(leftToday < 0){ mood = 'worried'; head = `오늘 하루치보다 ${W(-leftToday)} 더 썼어. 괜찮아, 남은 날에 나눠서 메우면 돼!`; }
+  else if(gap > d.F*0.1){ mood = 'worried'; head = `지금까지 계획보다 ${W(gap)} 빨리 쓰고 있어. 며칠만 천천히 가 보자 🐾`; }
+  else if(!d.today){ head = '오늘은 아직 무지출이야! 이대로 무지출 데이 도전해 볼까? ✨'; }
+  else { head = gap < 0 ? `계획보다 ${W(-gap)} 덜 쓰고 있어. 아주 잘하고 있어! 💕` : '딱 계획한 속도로 쓰고 있어. 이대로만 가자! 🍀'; }
+  out.push(`<div class="sum">${pigSVG(mood)}<div class="bubble">${esc(head)}</div></div>`);
+
+  if(d.F!==null){
+    // 1) 오늘
+    let todayLine;
+    if(!d.today) todayLine = `오늘은 <b class="money">${W(daily)}</b>까지 써도 괜찮아요.`;
+    else if(leftToday >= 0) todayLine = `오늘 ${W(d.today)} 썼어요. 오늘 <b class="money">${W(leftToday)}</b> 더 써도 괜찮아요.`;
+    else if(d.daysLeft > 1){ const tmr = Math.max(0, (R - d.today)/(d.daysLeft-1)); todayLine = `오늘 ${W(d.today)} 썼어요 (하루치 ${W(daily)}). 내일부터 남은 ${d.daysLeft-1}일은 하루 <b class="money">${W(tmr)}</b>씩이면 맞출 수 있어요.`; }
+    else todayLine = `오늘 ${W(d.today)} 썼어요. 오늘이 이번 달 마지막 날이에요.`;
+    out.push(`<h4 class="advh">📅 오늘</h4><p class="advp">${todayLine}</p>`);
+    // 2) 이번 달 속도
+    const pct = d.F>0 ? Math.min(100, Math.round(d.varSpent/d.F*100)) : 100, tpct = Math.round(d.daysPassed/d.daysTotal*100);
+    out.push(`<h4 class="advh">🏃 이번 달 속도</h4>
+      <div class="advbar"><div class="bar ${pct>=100?'over':pct>tpct+10?'warn':''}"><i style="width:${pct}%"></i></div><s style="left:${tpct}%" title="오늘까지 계획"></s></div>
+      <div class="row between small dim"><span>자유롭게 쓰는 돈 ${W(d.varSpent)} / ${W(d.F)}</span><span>${d.daysPassed}/${d.daysTotal}일</span></div>
+      <p class="advp">${gap>0 ? `오늘까지 계획(${W(expect)})보다 <b style="color:var(--red)">${W(gap)}</b> 더 썼어요.` : `오늘까지 계획(${W(expect)})보다 <b style="color:var(--pine,#2F7A5A)">${W(-gap)}</b> 덜 썼어요.`}
+      ${proj!==null ? `<br>이 속도면 달 말에 <b>${W(proj)}</b> → ${proj>d.F ? `<b style="color:var(--red)">${W(proj-d.F)} 넘어요.</b> 남은 ${d.daysLeft}일 동안 하루 ${W((proj-d.F)/d.daysLeft)}씩 줄이면 맞출 수 있어요.` : `<b>${W(d.F-proj)} 남아요.</b> 남는 돈은 저금통으로 옮겨 볼까요?`}` : ''}</p>
+      <p class="small dim" style="margin:-2px 0 0">자유롭게 쓰는 돈 = ${capMode()?'생활비 한도':'예산'} ${W(d.limit)}에서 고정지출${capMode()?'(나갈 예정 포함)':'·할부'}을 뺀 돈</p>`);
+  }
+  // 3) 줄여볼 곳
+  const name = c => c==='delivery' ? '🛵 배달' : `${cat(c).icon} ${cat(c).name}`;
+  const rows = Object.entries(d.now).map(([c,v])=>{
+    const u = d.avg[c]||0, pace = d.daysPassed>=3 ? v/d.daysPassed*d.daysTotal : v;
+    let note, flag = 0;
+    const must = c!=='delivery' && (CUT[c]===undefined ? false : CUT[c] >= 1); // 보험·경조사처럼 꼭 나가는 돈
+    if(must) note = v > u && u ? `평소(${W(u)})보다 많아요. 매달 나가는 돈이면 고정지출로 넣어 두면 계산이 더 정확해요.` : '꼭 필요한 돈이라 줄일 곳에서는 뺐어요.';
+    else if(!u) note = d.months ? '지난 석 달엔 거의 안 쓴 분류예요.' : '';
+    else if(v > u){ note = `평소 한 달치(${W(u)})를 벌써 넘었어요. ${(CUT[c]??.5) <= .6 || c==='delivery' ? '이번 달은 쉬어 가요.' : '남은 날은 꼭 필요한 데만 써요.'}`; flag = 2; }
+    else if(pace > u*1.15 && d.daysLeft>1){ note = `이 속도면 평소보다 ${W(pace-u)} 더 써요. 남은 날은 하루 ${W((u-v)/d.daysLeft)} 안에서!`; flag = 1; }
+    else note = '평소 속도예요 👍';
+    return {c, v, u, note, flag};
+  }).sort((a,b)=>b.flag-a.flag || b.v-a.v).slice(0,4);
+  out.push(`<h4 class="advh">✂️ 줄여볼 곳</h4>`);
+  if(rows.length) out.push(rows.map(r=>`<div class="advrow"><div class="row between"><b>${name(r.c)}</b><span class="money">${W(r.v)}${r.u?` <small class="dim">/ 평소 ${W(r.u)}</small>`:''}</span></div>${r.note?`<div class="small ${r.flag?'':'dim'}" style="${r.flag?'color:var(--red)':''}">${esc(r.note)}</div>`:''}</div>`).join(''));
+  else out.push('<p class="advp dim">아직 이번 달에 자유롭게 쓴 돈이 없어요.</p>');
+  d.tips.slice(0,3).forEach(t=>out.push(`<div class="advrow small">${t.icon} ${esc(t.text)}</div>`));
+  // 4) 꿀팁 (날마다 바뀜)
+  const seed = new Date().getDate() + new Date().getMonth()*31, pickT = (arr, k=0) => arr[(seed + k) % arr.length];
+  const tipSet = [];
+  rows.filter(r=>r.flag || rows.indexOf(r)===0).slice(0,2).forEach((r,i)=>{ const a = ADV_TIPS[r.c]; if(a) tipSet.push(pickT(a, i)); });
+  if(new Date().getMonth()===11) tipSet.push(pickT(ADV_TIPS.dec));
+  if(d.F!==null && !d.today) tipSet.push('✨ 오늘 무지출로 끝나면 하루치가 남은 날에 나눠져서 내일부터 조금 더 여유로워요.');
+  for(let k=0; tipSet.length<3 && k<ADV_TIPS.general.length; k++){ const t = pickT(ADV_TIPS.general, k); if(!tipSet.includes(t)) tipSet.push(t); }
+  out.push(`<h4 class="advh">🥕 오늘의 꿀팁</h4>` + [...new Set(tipSet)].slice(0,3).map(t=>`<div class="advrow small">${esc(t)}</div>`).join(''));
+  return out.join('');
+}
+function openAdvice(){
+  $('#adviceBody').innerHTML = adviceHTML();
+  $('#adviceSheet').classList.add('on');
+}
+
 /* ================= 목표 저금통 ================= */
 const GOAL_CHEERS = [
   [100,'🎉 목표 달성! 정말 해냈어요! 깡총깡총!!'],
@@ -3232,6 +3348,8 @@ $('#typebar').querySelectorAll('button').forEach(b=>b.onclick=()=>setType(b.data
 $('#saveBtn').onclick = saveEntry;
 $('#prevM').onclick = ()=>{ selected.clear(); viewDate = new Date(periodOf(viewDate).start.getTime() - 86400000); renderList(); };
 $('#nextM').onclick = ()=>{ selected.clear(); viewDate = new Date(periodOf(viewDate).end.getTime() + 86400000); renderList(); };
+$('#summary').addEventListener('click', e=>{ if(e.target.closest('.pig, .bubble')) openAdvice(); });
+$('#adviceClose').onclick = ()=>$('#adviceSheet').classList.remove('on');
 document.querySelectorAll('.sheet-bg').forEach(bg=>bg.addEventListener('click', e=>{ if(e.target===bg) bg.classList.remove('on'); }));
 
 function makeJump(pageSel, barSel){
