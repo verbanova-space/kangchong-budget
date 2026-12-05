@@ -1589,6 +1589,9 @@ function splitMessages(text){
 function parseOne(raw){
   let s = raw.replace(/\[Web발신\]/g,' ')
     .replace(/신한\s*SOL\s*페이|SOL\s*페이|신한\s*SOL|KB\s*Pay|KB\s*스타뱅킹|디지로카|롯데카드\s*앱/gi,' '); // 알림에 붙는 카드 앱 이름
+  // 알림에 붙는 이름표(고객명·승인시각·승인번호 등)는 가게 이름이 아니라서 먼저 지워요
+  s = s.replace(/승인\s*번호\s*[:：]?\s*\d*/g,' ')
+    .replace(/(고객\s*명|회원\s*명|카드\s*명|승인\s*(시각|시간|일시|일자|금액)|이용\s*(일시|시각|금액|가맹점|하신\s*곳)|사용\s*(일시|시각|금액|처)|거래\s*(일시|시각|금액)|결제\s*(일시|시각|금액)|가맹점\s*명?)\s*[:：]?/g,' ');
   const head = s.match(/(신한|KB국민|KB|국민|롯데)\s*(카드|체크카드|체크)?\s*\(?\s*(\d{4})?\s*\)?\s*(해외)?\s*(승인취소|취소|승인)/);
   let card, cancel, loose = false;
   if(head){
@@ -3573,7 +3576,19 @@ $('#syncNow').onclick = ()=>Sync.pull();
 $('#syncLogout').onclick = ()=>Sync.logout();
 $('#syncHistory').onclick = ()=>Sync.restoreHistory();
 Sync.render();
-const migrateAll = () => { migrate(); return migrate3().catch(()=>{}); };
+/* v4: 예전 분석기가 가게 이름 뒤에 붙인 "명 승인시각" 같은 이름표 지우기 (한 번만) */
+function migrate4(){
+  if((S.migr||0) < 3 || S.migr >= 4) return;
+  const TAIL = /(\s+명)?(\s+(승인\s*(시각|시간|일시)|고객명?))+\s*$/;
+  const clean = v => typeof v==='string' ? v.replace(TAIL,'').trim() : v;
+  let n = 0;
+  S.tx.forEach(t=>{ const m = clean(t.merchant), me = clean(t.memo); if(m!==t.merchant || me!==t.memo){ if(m) t.merchant = m; if(me) t.memo = me; n++; } });
+  Object.keys(S.rules||{}).forEach(k=>{ const c = clean(k); if(c && c!==k){ if(!S.rules[c]) S.rules[c] = S.rules[k]; delete S.rules[k]; } });
+  S.migr = 4;
+  if(n){ save(); renderAll(); toast(`🧹 가게 이름 ${n}개에 붙은 "승인시각"을 지웠어요`); }
+  else { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+}
+const migrateAll = () => { migrate(); return migrate3().catch(()=>{}).then(()=>migrate4()); };
 Sync.start().then(migrateAll, migrateAll); // 서버에서 최신 기록을 받은 뒤에 정리
 
 // 문자 앱에서 '공유'로 들어온 경우
