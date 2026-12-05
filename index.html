@@ -218,6 +218,9 @@ nav.tabs button.on i{transform:translateY(-2px) scale(1.12)}
 .empty-msg{text-align:center;color:var(--dim);padding:26px 0;font-size:14px}
 .empty-msg b{display:block;font-size:34px;margin-bottom:6px}
 .setrow{display:flex;gap:8px;align-items:center;padding:9px 0;border-top:2px dashed var(--line)}
+.fold-hide{display:none!important}
+.foldbtn{display:block;width:100%;margin:8px 0 2px;padding:11px;border-radius:14px;background:var(--accent-soft);color:var(--accent-deep);font-size:14px;font-weight:700;text-align:center}
+.foldbtn b{font-weight:400;opacity:.85;margin-left:4px}
 .setrow:first-child{border-top:0}
 .setrow .grow{flex:1;min-width:0}
 .x{color:var(--mute);padding:4px 8px;font-size:18px}
@@ -1318,6 +1321,7 @@ function renderFavs(){
     <div class="setrow"><span class="grow">${cat(f.cat).icon} ${esc(f.memo||cat(f.cat).name)} · ${won(f.amount)}</span><button class="x" data-i="${i}">✕</button></div>`).join('')
     : '<p class="small dim" style="margin:0">아직 없어요.</p>';
   $('#favList').querySelectorAll('.x').forEach(b=>b.onclick=()=>{ S.favs.splice(+b.dataset.i,1); save(); renderFavs(); });
+  foldList($('#favList'), 'fav', 5);
 }
 
 /* ================= 내역 ================= */
@@ -2053,12 +2057,32 @@ $('#importAdd').onclick = ()=>{
 };
 
 /* ================= 설정 ================= */
+/* 📂 긴 목록 접기: 앞의 몇 개만 보이고, 버튼을 누르면 모두 펼쳐요 (펼친 상태는 앱을 끄기 전까지 기억) */
+const FOLD_OPEN = new Set();
+function foldList(box, key, keep=5, itemSel=':scope > .setrow, :scope > .prow', extraSel=':scope > [data-fold]'){
+  if(!box) return;
+  box.querySelectorAll(':scope > .foldbtn').forEach(b=>b.remove());
+  box.querySelectorAll('.fold-hide').forEach(e=>e.classList.remove('fold-hide'));
+  const items = [...box.querySelectorAll(itemSel)], extras = [...box.querySelectorAll(extraSel)];
+  const hideItems = items.length > keep + 2 ? items.slice(keep) : []; // 2개쯤 더 있는 건 그냥 다 보여줘요
+  const hiddenRows = hideItems.length + extras.filter(e=>!e.dataset.foldHead).length;
+  if(!hiddenRows) return;
+  const open = FOLD_OPEN.has(key);
+  if(!open) hideItems.concat(extras).forEach(e=>e.classList.add('fold-hide'));
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'foldbtn';
+  btn.innerHTML = open ? '▲ 접기' : `▼ 모두 보기 <b>${hiddenRows}개 더</b>`;
+  btn.onclick = e => { e.stopPropagation(); open ? FOLD_OPEN.delete(key) : FOLD_OPEN.add(key); foldList(box, key, keep, itemSel, extraSel); if(open) box.scrollIntoView({block:'nearest'}); };
+  const visible = items.filter(e=>!e.classList.contains('fold-hide'));
+  const anchor = open ? (extras.length ? extras[extras.length-1] : items[items.length-1]) : visible[visible.length-1];
+  if(anchor) anchor.after(btn); else box.prepend(btn);
+}
 function renderSettings(){
   const sd = $('#startDay');
   if(!sd.options.length) for(let d=1; d<=28; d++) sd.add(new Option(d+'일', d));
   sd.value = S.startDay;
   $('#catList').innerHTML = ['expense','income'].map(type=>`
-    <div class="small dim" style="margin:8px 0 2px">${type==='expense'?'지출':'수입'}</div>
+    <div class="small dim" style="margin:8px 0 2px"${type==='income'?' data-fold="1" data-fold-head="1"':''}>${type==='expense'?'지출':'수입'}</div>
     ${S.cats.filter(c=>c.type===type).map(c=>`<div class="setrow"><span class="grow">${c.icon} ${esc(c.name)}</span>
       ${c.id==='etc'?'':`<button class="x" data-id="${c.id}">✕</button>`}</div>`).join('')}`).join('');
   $('#catList').querySelectorAll('.x').forEach(b=>b.onclick=()=>{
@@ -2072,6 +2096,8 @@ function renderSettings(){
   $('#ruleList').innerHTML = rules.length ? rules.map(([m,id])=>`<div class="setrow"><span class="grow small">${esc(m)} → ${cat(id).icon} ${esc(cat(id).name)}</span><button class="x" data-m="${esc(m)}">✕</button></div>`).join('')
     : '<p class="small dim" style="margin:0">아직 없어요.</p>';
   $('#ruleList').querySelectorAll('.x').forEach(b=>b.onclick=()=>{ delete S.rules[b.dataset.m]; save(); renderSettings(); });
+  foldList($('#catList'), 'cat', 6, ':scope > .setrow:not([data-fold] ~ .setrow)', ':scope > [data-fold], :scope > [data-fold] ~ .setrow');
+  foldList($('#ruleList'), 'rule', 5);
 }
 $('#startDay').onchange = e => { S.startDay = +e.target.value; save(); renderAll(); };
 $('#addCat').onclick = ()=>{
@@ -2485,7 +2511,7 @@ function renderPlan(){
   const others = S.fixed.filter(f=>!fixedActive(f, pl.ym)).sort((x,y)=>(y.start||'').localeCompare(x.start||''));
   if(others.length){
     const ymTxt = v => `${+v.slice(0,4)===+pl.ym.slice(0,4) ? '' : v.slice(0,4)+'년 '}${+v.slice(5,7)}월`;
-    $('#fixedList').innerHTML += `<div class="subtotal" style="margin-top:12px"><span>이 달엔 안 나가요</span><span>${others.length}개</span></div>` + others.map(f=>{
+    $('#fixedList').innerHTML += `<div class="subtotal" data-fold="1" data-fold-head="1" style="margin-top:12px"><span>이 달엔 안 나가요</span><span>${others.length}개</span></div>` + others.map(f=>{
       const later = f.start && pl.ym < f.start;
       return `<button class="prow past" data-id="${f.id}"><span class="st">${later?'⏳':'⏹'}</span>
         <span class="txt"><b>${POCKETS[f.pocket||'home'].icon} ${esc(f.name)}</b><span>${later ? ymTxt(f.start)+'부터' : ymTxt(f.end)+'까지'} · 매달 ${f.day?f.day+'일':''}${f.auto?' · 자동 기록':''}</span></span>
@@ -2493,6 +2519,7 @@ function renderPlan(){
     }).join('');
   }
   $('#fixedList').querySelectorAll('.prow').forEach(b=>b.onclick=()=>openFixed(b.dataset.id));
+  foldList($('#fixedList'), 'fixed', 6, ':scope > .prow:not(.past)', ':scope > [data-fold], :scope > .prow.past');
 
   // 할부
   const ymNow = pl.ym;
@@ -2511,6 +2538,7 @@ function renderPlan(){
     `<div class="subtotal"><span>이번 달 할부 합계</span><span class="money">${won(plans.reduce((s,x)=>s+x.thisMonth,0))}</span></div>`
     : '<p class="small dim" style="margin:0">갚는 중인 할부가 없어요 🎉</p>';
   $('#instList').querySelectorAll('.prow').forEach(b=>b.onclick=()=>openInst(b.dataset.id));
+  foldList($('#instList'), 'inst', 4);
 
   renderAccounts();
   renderCardCal();
@@ -2537,9 +2565,10 @@ function renderAccounts(){
       ${ap.before.length?`<div class="small" style="background:var(--accent-soft);border-radius:12px;padding:8px 10px;margin:8px 0">⏰ <b>${ap.perItem?'📤 보낼 것':a.owner==='hubby'&&a.salary?'다음 월급날 전에 나갈 것 (지난 월급으로 내요)':'월급날 전에 먼저 챙길 것'}</b>${ap.before.map(i=>`<div class="row between" style="padding:2px 0"><span>${dLabel(i.date)} ${esc(i.name)}${i.ready&&i.ready!==i.date?` <span class="dim">→ ${dLabel(i.ready)}까지</span>`:''}${i.exact?' <span class="dim">(꼭 이날)</span>':''}</span><span class="money">${won(i.amount-(i.personal||0))}</span></div>`).join('')}</div>`:''}
       <div style="margin:6px 0 8px;font-size:15px">${head}</div>
       ${ap.salary?`<div class="row between small" style="padding:3px 0;color:var(--green)"><span>${mdLabel(ap.start)} 월급 들어옴</span><span class="money">+${won(ap.salary)}</span></div>`:''}
-      ${ap.items.length ? ap.items.map(i=>`<div class="row between small" style="padding:3px 0"><span>${dLabel(i.date)} ${esc(i.name)}${i.ready&&i.ready!==i.date?` <span class="dim">(주말·휴일이라 ${dLabel(i.ready)}까지)</span>`:''}${i.override?' <span class="dim">(카드사 금액으로 직접 입력)</span>':i.kind==='card'&&i.inst&&i.inst===i.amount?' <span class="dim">(아직 할부만 · 카드값 달력에서 금액을 넣을 수 있어요)</span>':i.inst?` <span class="dim">(할부 ${won(i.inst)} 포함)</span>`:''}${i.personal?` <span class="dim">(남편 개인 ${won(i.personal)} 제외)</span>`:''}</span><span class="money">${won(i.amount-(i.personal||0))}</span></div>`).join('') : '<div class="small dim">이 기간에 나갈 돈이 없어요</div>'}
+      ${ap.items.length ? ap.items.map(i=>`<div class="row between small airow" style="padding:3px 0"><span>${dLabel(i.date)} ${esc(i.name)}${i.ready&&i.ready!==i.date?` <span class="dim">(주말·휴일이라 ${dLabel(i.ready)}까지)</span>`:''}${i.override?' <span class="dim">(카드사 금액으로 직접 입력)</span>':i.kind==='card'&&i.inst&&i.inst===i.amount?' <span class="dim">(아직 할부만 · 카드값 달력에서 금액을 넣을 수 있어요)</span>':i.inst?` <span class="dim">(할부 ${won(i.inst)} 포함)</span>`:''}${i.personal?` <span class="dim">(남편 개인 ${won(i.personal)} 제외)</span>`:''}</span><span class="money">${won(i.amount-(i.personal||0))}</span></div>`).join('') : '<div class="small dim">이 기간에 나갈 돈이 없어요</div>'}
     </div>`;
   }).join('') + '<p class="small dim" style="margin:0">카드값은 지금까지 넣은 내역으로 계산해요. 내역을 더 넣으면 정확해져요. 날짜가 다가오면 첫 화면에서 알려드려요.</p>';
+  box.querySelectorAll('.filebox').forEach((fb,n)=>foldList(fb, 'acct'+n, 3, ':scope > .airow'));
 }
 function renderCardCal(){
   const from = todayStr().slice(0,8)+'01', to = addMonths(from, 2);
@@ -3425,7 +3454,7 @@ function renderCoachInner(){
   </div>
 
   <div class="card"><h2>🎀 꼭 챙길 지원금 (2026년 기준)</h2>
-    ${POLICY.map(x=>`<div class="prow"><span class="st" style="font-size:16px">${x.icon}</span><span class="txt" style="white-space:normal"><b>${x.name}</b><span>${x.amount} · ${x.when}</span></span></div>`).join('')}
+    <div id="policyList">${POLICY.map(x=>`<div class="prow"><span class="st" style="font-size:16px">${x.icon}</span><span class="txt" style="white-space:normal"><b>${x.name}</b><span>${x.amount} · ${x.when}</span></span></div>`).join('')}</div>
     <p class="small dim" style="margin:8px 0 4px">금액과 조건은 바뀔 수 있어요. 신청 전에 복지로·교육청·구청에서 꼭 확인하세요.</p>
     <details class="small"><summary class="dim">참고한 자료</summary><ul style="padding-left:18px;margin:6px 0 0;line-height:1.7">${SOURCES.map(([t,u])=>`<li><a href="${u}" target="_blank" rel="noopener" style="color:var(--accent-deep)">${t}</a></li>`).join('')}</ul></details>
   </div>
@@ -3440,6 +3469,7 @@ function renderCoachInner(){
     if(!confirm(`우리집 한 달 예산을 ${won(v)}(으)로 바꿀까요?\n(할부가 많은 달은 생활비가 더 적게 나와요)`)) return;
     S.budget = v; save(); renderAll(); toast('🐰 예산을 맞췄어요!');
   };
+  foldList($('#policyList'), 'policy', 3);
   bindCoachProfile();
 }
 function coachProfileCard(prof){
