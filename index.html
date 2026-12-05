@@ -84,6 +84,7 @@ h2{font-family:var(--cute);font-size:17px;margin:0 0 12px;color:var(--text);font
 @keyframes wiggle{0%,90%,100%{transform:rotate(0)}93%{transform:rotate(-6deg)}96%{transform:rotate(6deg)}}
 .bubble{position:relative;background:var(--accent-soft);border-radius:16px;padding:9px 12px;font-size:14px;line-height:1.4;flex:1}
 #summary .pig, #summary .bubble{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.todaynote{margin-top:3px;line-height:1.5}
 .bubble .more{display:block;margin-top:4px;font-size:12px;font-weight:700;color:var(--accent-deep)}
 .advh{margin:16px 0 6px;font-size:15px}
 .advp{margin:4px 0;font-size:14px;line-height:1.55}
@@ -1144,6 +1145,29 @@ function renderHeader(){
   el.classList.toggle('off', !st.n);
   el.textContent = st.n ? `🔥 ${st.n}일 연속${st.today?'':' (오늘도!)'}` : '🌱 첫 기록 해볼까?';
 }
+/* 오늘 쓴 돈 중 '생활비'로 세지 않는 것 (엄마·남편·특별 주머니, 고정지출, 할부, 예비비·출산 준비 분류) */
+function todayBreakdown(){
+  const td = todayStr(), cap = capMode();
+  const list = allTx().filter(t=>t.type==='expense' && t.date===td);
+  const parts = {}, add = (k, a) => parts[k] = (parts[k]||0) + a;
+  let counted = 0;
+  list.forEach(t=>{
+    const pk = pocketOf(t);
+    if(pk!=='home') return add(`${POCKETS[pk].icon} ${POCKETS[pk].name}`, t.amount);
+    if(t.inst) return add('🧾 할부', t.amount);
+    if(matchFixed(t)) return add('📌 고정지출', t.amount);
+    if(cap && SINK_CATS.includes(t.cat)) return add(`🐿️ 예비비(${cat(t.cat).name})`, t.amount);
+    if(cap && BABY_CATS.includes(t.cat)) return add('👶 출산 준비금', t.amount);
+    counted += t.amount;
+  });
+  const total = list.reduce((a,t)=>a+t.amount,0);
+  return {total, counted, parts:Object.entries(parts)};
+}
+function todayNoteHTML(){
+  const b = todayBreakdown();
+  if(!b.parts.length) return '';
+  return `<div class="small dim todaynote">오늘 전체 ${won(b.total)} 중 ${b.parts.map(([k,v])=>`${k} ${won(v)}`).join(' · ')}은 생활비가 아니라 따로 계산해요</div>`;
+}
 function renderSummary(){
   renderHeader();
   if(capMode()){ renderSummaryCap(); renderAlerts(); return; }
@@ -1166,7 +1190,7 @@ function renderSummary(){
     html = `
       <div class="today-label">오늘 쓸 수 있는 돈</div>
       <div class="today-big" style="color:${leftToday<0?'var(--red)':'var(--text)'}">${won(leftToday)}</div>
-      <div class="small dim">하루 ${won(daily)} 중 ${won(pl.varToday)} 썼어요 · ${daysLeft}일 남음</div>
+      <div class="small dim">하루 ${won(daily)} 중 ${won(pl.varToday)} 썼어요 · ${daysLeft}일 남음</div>${todayNoteHTML()}
       <div class="bar ${ratio>=1?'over':ratio>=.8?'warn':''}"><i style="width:${Math.min(100,Math.max(0,ratio*100))}%"></i></div>
       <div class="row between small dim" style="margin-top:6px"><span>생활비 ${won(pl.varSpent)} 사용</span><span>생활비 ${won(pl.living)}</span></div>
       <div class="small dim" style="margin-top:2px">예산 ${won(S.budget)} − 고정 ${won(pl.homeFixed)} − 할부 ${won(pl.homeInst)}</div>
@@ -1215,7 +1239,7 @@ function renderSummaryCap(){
   $('#summary').innerHTML = `<div class="sum">${pigSVG(mood)}<div class="bubble">${esc(line)}<span class="more">🥕 눌러서 조언 듣기 ›</span></div></div>
     <div class="today-label">오늘 쓸 수 있는 돈</div>
     <div class="today-big" style="color:${leftToday<0?'var(--red)':'var(--text)'}">${won(leftToday)}</div>
-    <div class="small dim">하루 ${won(daily)} 중 ${won(cp.today)} 썼어요 · ${daysLeft}일 남음</div>
+    <div class="small dim">하루 ${won(daily)} 중 ${won(cp.today)} 썼어요 · ${daysLeft}일 남음</div>${todayNoteHTML()}
     <div class="bar ${ratio>=1?'over':ratio>=.8?'warn':''}"><i style="width:${Math.min(100,Math.max(0,ratio*100))}%"></i></div>
     <div class="row between small dim" style="margin-top:6px"><span>생활비 ${won(cp.spent)} 씀${cp.unpaid?' · 고정 '+won(cp.unpaid)+' 나갈 예정':''}</span><span>한도 ${won(cp.cap)}</span></div>
     ${S.budgetMom?`<div class="mini"><span>🌹</span><div class="bar ${cp.mom>S.budgetMom?'over':''}"><i style="width:${Math.min(100,cp.mom/S.budgetMom*100)}%"></i></div><span class="money">${won(cp.mom)} / ${won(S.budgetMom)}</span></div>`:''}
@@ -3102,7 +3126,7 @@ function adviceHTML(){
     else if(leftToday >= 0) todayLine = `오늘 ${W(d.today)} 썼어요. 오늘 <b class="money">${W(leftToday)}</b> 더 써도 괜찮아요.`;
     else if(d.daysLeft > 1){ const tmr = Math.max(0, (R - d.today)/(d.daysLeft-1)); todayLine = `오늘 ${W(d.today)} 썼어요 (하루치 ${W(daily)}). 내일부터 남은 ${d.daysLeft-1}일은 하루 <b class="money">${W(tmr)}</b>씩이면 맞출 수 있어요.`; }
     else todayLine = `오늘 ${W(d.today)} 썼어요. 오늘이 이번 달 마지막 날이에요.`;
-    out.push(`<h4 class="advh">📅 오늘</h4><p class="advp">${todayLine}</p>`);
+    out.push(`<h4 class="advh">📅 오늘</h4><p class="advp">${todayLine}</p>${todayNoteHTML()}`);
     // 2) 이번 달 속도
     const pct = d.F>0 ? Math.min(100, Math.round(d.varSpent/d.F*100)) : 100, tpct = Math.round(d.daysPassed/d.daysTotal*100);
     out.push(`<h4 class="advh">🏃 이번 달 속도</h4>
