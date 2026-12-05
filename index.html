@@ -2507,7 +2507,7 @@ function renderPlanCap(p){
     </div>
     ${cp.income ? `<div class="filebox" style="margin-top:10px;${cp.leftover<0?'border-color:var(--red)':''}">
       <div class="row between"><b class="small">${cp.leftover>=0?'🐿️ 이번 달 예비비로 넣을 수 있는 돈':'😳 이번 달 모자라는 돈'}</b><b class="money" style="color:${cp.leftover>=0?'var(--green)':'var(--red)'}">${won(Math.abs(cp.leftover))}</b></div>
-      <div class="small dim">수입 ${won(cp.income)} − 대출 − 엄마 − 할부 − 생활비 한도${cp.leftover<0?' · 보너스나 비상금으로 메워야 해요':''}</div></div>` : ''}
+      <div class="small dim">수입 ${won(cp.income)} − 대출 − 엄마 − 할부 − 생활비 한도${cp.leftover<0?' · 생활비를 덜 쓴 만큼 줄고, 나머지는 보너스나 모아 둔 돈으로 메워야 해요. 이런 달엔 남은 생활비를 예비비로 옮기지 마세요.':''}</div></div>` : ''}
     <div class="row" style="margin-top:12px"><button class="btn ghost" id="openBudget" style="flex:1">🐰 한도 정하기</button><button class="btn ghost" id="openBonus" style="flex:1">🎁 보너스 나누기</button></div>`;
 }
 function renderPlan(){
@@ -3025,7 +3025,8 @@ function adviceData(){
   const now1 = byCat(varTx), hist = []; let q = p;
   for(let k=0;k<3;k++){ q = periodOf(new Date(q.start.getTime()-86400000)); const l = varOf(q); if(l.length) hist.push(byCat(l)); }
   const avg = {}; hist.forEach(h=>Object.entries(h).forEach(([c,v])=>avg[c]=(avg[c]||0)+v/hist.length));
-  return {p, daysTotal, daysLeft, daysPassed, varSpent, today, F, limit, now:now1, avg, months:hist.length, tips: insights(p)};
+  const short = capMode() ? Math.max(0, -capPlan(p).leftover) : 0; // 이번 달 구조적으로 모자라는 돈
+  return {p, daysTotal, daysLeft, daysPassed, varSpent, today, F, limit, short, now:now1, avg, months:hist.length, tips: insights(p)};
 }
 /* 💼 전문가 한마디: 재정 상태에 맞는 조언 후보를 모아 두고, 누를 때마다 2개씩 돌아가며 보여줘요 */
 const advMem = {lastHead:'', seen:[]};
@@ -3133,7 +3134,7 @@ function adviceHTML(){
       <div class="advbar"><div class="bar ${pct>=100?'over':pct>tpct+10?'warn':''}"><i style="width:${pct}%"></i></div><s style="left:${tpct}%" title="오늘까지 계획"></s></div>
       <div class="row between small dim"><span>자유롭게 쓰는 돈 ${W(d.varSpent)} / ${W(d.F)}</span><span>${d.daysPassed}/${d.daysTotal}일</span></div>
       <p class="advp">${gap>0 ? `오늘까지 계획(${W(expect)})보다 <b style="color:var(--red)">${W(gap)}</b> 더 썼어요.` : `오늘까지 계획(${W(expect)})보다 <b style="color:var(--pine,#2F7A5A)">${W(-gap)}</b> 덜 썼어요.`}
-      ${proj!==null ? `<br>이 속도면 달 말에 <b>${W(proj)}</b> → ${proj>d.F ? `<b style="color:var(--red)">${W(proj-d.F)} 넘어요.</b> 남은 ${d.daysLeft}일 동안 하루 ${W((proj-d.F)/d.daysLeft)}씩 줄이면 맞출 수 있어요.` : `<b>${W(d.F-proj)} 남아요.</b> 남는 돈은 저금통으로 옮겨 볼까요?`}` : ''}</p>
+      ${proj!==null ? `<br>이 속도면 달 말에 <b>${W(proj)}</b> → ${proj>d.F ? `<b style="color:var(--red)">${W(proj-d.F)} 넘어요.</b> 남은 ${d.daysLeft}일 동안 하루 ${W((proj-d.F)/d.daysLeft)}씩 줄이면 맞출 수 있어요.` : `<b>${W(d.F-proj)} 남아요.</b> ${d.short ? `다만 이번 달은 수입보다 나갈 돈이 ${W(d.short)} 많은 달이라, 남은 생활비는 옮기지 말고 카드값 통장에 두세요. 그만큼 모자라는 돈이 줄어요.` : '남는 돈은 예비비·저금통으로 옮겨 볼까요?'}`}` : ''}</p>
       <p class="small dim" style="margin:-2px 0 0">자유롭게 쓰는 돈 = ${capMode()?'생활비 한도':'예산'} ${W(d.limit)}에서 고정지출${capMode()?'(나갈 예정 포함)':'·할부'}을 뺀 돈</p>`);
   }
   // 💼 전문가 한마디 (누를 때마다 바뀜)
@@ -3161,7 +3162,8 @@ function adviceHTML(){
   rows.filter(r=>r.flag || rows.indexOf(r)===0).slice(0,2).forEach(r=>{ const a = ADV_TIPS[r.c]; if(a) tipSet.push(pickR(a)); });
   if(new Date().getMonth()===11 && Math.random()<.6) tipSet.push(pickR(ADV_TIPS.dec));
   if(d.F!==null && !d.today && Math.random()<.5) tipSet.push('✨ 오늘 무지출로 끝나면 하루치가 남은 날에 나눠져서 내일부터 조금 더 여유로워요.');
-  shuffle(ADV_TIPS.general).forEach(t=>{ if(tipSet.length<3 && !tipSet.includes(t)) tipSet.push(t); });
+  if(d.short) tipSet.push(`💳 이번 달은 할부 때문에 ${W(d.short)} 모자라는 달이에요. 생활비를 덜 쓴 만큼 모자라는 돈이 줄어요. 남은 돈을 예비비로 옮기는 건 할부가 줄어드는 달부터!`);
+  shuffle(ADV_TIPS.general.filter(t=>!(d.short && /예비비·목표 저금통으로/.test(t)))).forEach(t=>{ if(tipSet.length<3 && !tipSet.includes(t)) tipSet.push(t); });
   out.push(`<h4 class="advh">🥕 오늘의 꿀팁</h4>` + [...new Set(tipSet)].slice(0,3).map(t=>`<div class="advrow small">${esc(t)}</div>`).join(''));
   return out.join('');
 }
@@ -3196,7 +3198,8 @@ function goalEta(g){
   return `매달 ${won(g.monthly)}씩이면 ${label?label+'는 ':''}${d.slice(0,4)}년 ${+d.slice(5,7)}월 달성`;
 }
 function leftoverThisMonth(){
-  if(capMode()){ const cp = capPlan(periodOf(new Date())); return Math.max(0, cp.cap - cp.spent - cp.unpaid); }
+  // 수입보다 나갈 돈이 많은 달(할부가 큰 달)은 남은 생활비로 먼저 모자라는 돈을 메워요 → 그 뒤에 남는 것만 옮길 돈
+  if(capMode()){ const cp = capPlan(periodOf(new Date())); return Math.max(0, cp.cap - cp.spent - cp.unpaid + Math.min(0, cp.leftover)); }
   if(!S.budget) return 0;
   const pl = planFor(periodOf(new Date()));
   return Math.max(0, pl.living - pl.varSpent);
