@@ -96,6 +96,21 @@ h2{font-family:var(--cute);font-size:17px;margin:0 0 12px;color:var(--text);font
 .advx.pri2{border-color:color-mix(in srgb,var(--amber) 45%,var(--line))}
 .advpop{animation:fadein .25s ease}
 .advbar .bar{margin:0}
+.advcalc{background:var(--bg);border:1.5px solid var(--line);border-radius:16px;padding:6px 12px;font-size:14px}
+.advcalc .cl{display:block}
+.advcalc .cl:not(details),.advcalc .cl>summary{display:flex;justify-content:space-between;gap:8px;padding:5px 0;list-style:none;cursor:default}
+.advcalc .cl>summary{cursor:pointer}
+.advcalc .cl>summary::-webkit-details-marker{display:none}
+.advcalc .cl.minus span{color:var(--dim)}
+.advcalc .cl.eq{border-top:1.5px dashed var(--line)}
+.advcalc .cl.eq b{color:var(--pine,#2F7A5A)}
+.advcalc .cl.big b,.advcalc .cl.big span{font-size:15.5px;font-weight:800}
+.advcalc .cl.bad b{color:var(--red)}
+.advcalc .clmore{font-style:normal;font-size:11.5px;padding:1px 7px;border-radius:999px;background:var(--line);margin-left:2px}
+.advcalc details[open] .clmore{opacity:.6}
+.advcalc .clist{margin:0 0 6px 12px;padding:6px 10px;border-left:2px solid var(--line);font-size:13px;color:var(--dim)}
+.advcalc .cli{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+.advcalc .cli em{font-style:normal;font-size:11.5px;opacity:.8}
 .advbar s{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--text);border-radius:2px;opacity:.55}
 .bubble:before{content:'';position:absolute;left:-7px;top:50%;margin-top:-7px;border:7px solid transparent;border-left:0;border-right-color:var(--accent-soft)}
 .today-label{font-size:13px;color:var(--dim);margin-top:14px}
@@ -3026,7 +3041,15 @@ function adviceData(){
   for(let k=0;k<3;k++){ q = periodOf(new Date(q.start.getTime()-86400000)); const l = varOf(q); if(l.length) hist.push(byCat(l)); }
   const avg = {}; hist.forEach(h=>Object.entries(h).forEach(([c,v])=>avg[c]=(avg[c]||0)+v/hist.length));
   const short = capMode() ? Math.max(0, -capPlan(p).leftover) : 0; // 이번 달 구조적으로 모자라는 돈
-  return {p, daysTotal, daysLeft, daysPassed, varSpent, today, F, limit, short, now:now1, avg, months:hist.length, tips: insights(p)};
+  // 계산 과정을 보여 주려고: 한도 → 고정지출(냈어요/나갈 예정) → 자유롭게 쓰는 돈 / 수입 → 모자라는 돈
+  const pl = planFor(p), homeRow = r => (r.f.pocket||'home')==='home';
+  const nm = r => ({name:r.f.name, amt:r.paid.length ? r.paidSum : (r.f.amount||0), day:r.f.day||0});
+  const fixRows = pl.rows.filter(r=>homeRow(r) && !(capMode() && isLoanFixed(r.f)));
+  const fixPaid = fixRows.filter(r=>r.paid.length).map(nm), fixDue = fixRows.filter(r=>!r.paid.length && (r.f.amount||0)>0).map(nm).sort((a,b)=>a.day-b.day);
+  const instList = allTx().filter(t=>t.type==='expense' && inPeriod(t,p) && t.inst && (pocketOf(t)==='home'||pocketOf(t)==='special')).map(t=>({name:t.merchant||t.memo||'할부', amt:t.amount}));
+  let flow = null;
+  if(capMode()){ const cp = capPlan(p); if(cp.income) flow = {income:cp.income, loan:cp.loan, mom:S.budgetMom||cp.mom, inst:cp.inst, cap:cp.cap, left:cp.leftover}; }
+  return {p, daysTotal, daysLeft, daysPassed, varSpent, today, F, limit, short, now:now1, avg, months:hist.length, tips: insights(p), fixPaid, fixDue, instList, homeInst:pl.homeInst, flow};
 }
 /* 💼 전문가 한마디: 재정 상태에 맞는 조언 후보를 모아 두고, 누를 때마다 2개씩 돌아가며 보여줘요 */
 const advMem = {lastHead:'', seen:[]};
@@ -3128,14 +3151,53 @@ function adviceHTML(){
     else if(d.daysLeft > 1){ const tmr = Math.max(0, (R - d.today)/(d.daysLeft-1)); todayLine = `오늘 ${W(d.today)} 썼어요 (하루치 ${W(daily)}). 내일부터 남은 ${d.daysLeft-1}일은 하루 <b class="money">${W(tmr)}</b>씩이면 맞출 수 있어요.`; }
     else todayLine = `오늘 ${W(d.today)} 썼어요. 오늘이 이번 달 마지막 날이에요.`;
     out.push(`<h4 class="advh">📅 오늘</h4><p class="advp">${todayLine}</p>${todayNoteHTML()}`);
-    // 2) 이번 달 속도
+    // 2) 이번 달 생활비 정리: 한도에서 무엇을 빼서 남은 돈이 얼마인지 한 줄씩
+    const sumA = l => l.reduce((a,x)=>a+x.amt,0);
+    const list = (l, withDay) => l.map(x=>`<div class="cli"><span>${esc(x.name)}${withDay&&x.day?` <em>${d.p.end.getMonth()+1}/${x.day}</em>`:''}</span><span>${W(x.amt)}</span></div>`).join('');
+    const line = (label, amt, cls='', items='') => items
+      ? `<details class="cl ${cls}"><summary><span>${label} <i class="clmore">보기</i></span><b>${W(amt)}</b></summary><div class="clist">${items}</div></details>`
+      : `<div class="cl ${cls}"><span>${label}</span><b>${W(amt)}</b></div>`;
+    const remain = d.F - d.varSpent, mon = d.p.end.getMonth()+1;
+    const paidSum = capMode() ? d.F===null ? 0 : d.limit - d.F - sumA(d.fixDue) : sumA(d.fixPaid);
+    const paidList = d.fixPaid.slice(), extra = paidSum - sumA(paidList);
+    if(extra > 0 && capMode()) paidList.push({name:'그 밖의 고정지출', amt:extra});
+    let calc = line(capMode()?'생활비 한도':'한 달 예산', d.limit);
+    calc += line(`− 이미 나간 고정지출 ${d.fixPaid.length}건`, paidSum, 'minus', paidList.length ? list(paidList) : '');
+    calc += line(`− 앞으로 나갈 고정지출 ${d.fixDue.length}건`, sumA(d.fixDue), 'minus', d.fixDue.length ? list(d.fixDue, true) : '');
+    if(!capMode() && d.homeInst) calc += line(`− 할부 ${d.instList.length}건`, d.homeInst, 'minus', list(d.instList));
+    calc += line('= 자유롭게 쓰는 돈', d.F, 'eq');
+    calc += line('− 지금까지 쓴 돈', d.varSpent, 'minus');
+    calc += line(remain>=0 ? '= 지금 남은 돈' : '= 넘은 돈', Math.abs(remain), 'eq big'+(remain<0?' bad':''));
+    out.push(`<h4 class="advh">💰 이번 달 생활비 정리</h4><div class="advcalc">${calc}</div>
+      <p class="small dim" style="margin:4px 0 0">${remain>0 ? `남은 ${d.daysLeft}일(오늘 포함) 동안 하루 약 <b>${W(remain/d.daysLeft)}</b>씩 쓸 수 있어요. ` : ''}고정지출은 ${capMode()?'대출을 빼고 생활비 한도 안에서 나가는 것만':'우리집 몫만'} 넣었어요.</p>`);
+    // 3) 이번 달 속도
     const pct = d.F>0 ? Math.min(100, Math.round(d.varSpent/d.F*100)) : 100, tpct = Math.round(d.daysPassed/d.daysTotal*100);
     out.push(`<h4 class="advh">🏃 이번 달 속도</h4>
       <div class="advbar"><div class="bar ${pct>=100?'over':pct>tpct+10?'warn':''}"><i style="width:${pct}%"></i></div><s style="left:${tpct}%" title="오늘까지 계획"></s></div>
-      <div class="row between small dim"><span>자유롭게 쓰는 돈 ${W(d.varSpent)} / ${W(d.F)}</span><span>${d.daysPassed}/${d.daysTotal}일</span></div>
-      <p class="advp">${gap>0 ? `오늘까지 계획(${W(expect)})보다 <b style="color:var(--red)">${W(gap)}</b> 더 썼어요.` : `오늘까지 계획(${W(expect)})보다 <b style="color:var(--pine,#2F7A5A)">${W(-gap)}</b> 덜 썼어요.`}
-      ${proj!==null ? `<br>이 속도면 달 말에 <b>${W(proj)}</b> → ${proj>d.F ? `<b style="color:var(--red)">${W(proj-d.F)} 넘어요.</b> 남은 ${d.daysLeft}일 동안 하루 ${W((proj-d.F)/d.daysLeft)}씩 줄이면 맞출 수 있어요.` : `<b>${W(d.F-proj)} 남아요.</b> ${d.short ? `다만 이번 달은 수입보다 나갈 돈이 ${W(d.short)} 많은 달이라, 남은 생활비는 옮기지 말고 카드값 통장에 두세요. 그만큼 모자라는 돈이 줄어요.` : '남는 돈은 예비비·저금통으로 옮겨 볼까요?'}`}` : ''}</p>
-      <p class="small dim" style="margin:-2px 0 0">자유롭게 쓰는 돈 = ${capMode()?'생활비 한도':'예산'} ${W(d.limit)}에서 고정지출${capMode()?'(나갈 예정 포함)':'·할부'}을 뺀 돈</p>`);
+      <div class="row between small dim"><span>쓴 돈 ${W(d.varSpent)} / ${W(d.F)}</span><span>오늘 ${d.daysPassed}일째 · ${d.daysTotal}일 중</span></div>
+      <p class="small dim" style="margin:2px 0 0">막대의 세로줄은 "${d.daysPassed}일까지 쓰면 딱 맞는 만큼"이에요.</p>
+      <p class="advp">${gap>0 ? `${d.daysPassed}일치 계획 ${W(expect)}보다 <b style="color:var(--red)">${W(gap)}</b> 더 썼어요.` : `${d.daysPassed}일치 계획 ${W(expect)}보다 <b style="color:var(--pine,#2F7A5A)">${W(-gap)}</b> 덜 썼어요.`}
+      ${proj!==null ? `<br>지금처럼 하루 평균 ${W(d.varSpent/d.daysPassed)}씩 쓰면 ${mon}월 말까지 ${W(proj)}을 쓰고, ${proj>d.F ? `<b style="color:var(--red)">${W(proj-d.F)} 넘어요.</b> 남은 ${d.daysLeft}일 동안 하루 ${W((proj-d.F)/d.daysLeft)}씩 줄이면 맞출 수 있어요.` : `<b>${W(d.F-proj)} 남아요.</b>${d.short ? '' : ' 남는 돈은 예비비·저금통으로 옮겨 볼까요?'}`}` : ''}</p>`);
+    // 4) 모자라는 달: 수입에서 무엇이 나가서 얼마가 모자라고, 남는 생활비로 메우면 얼마를 더 채워야 하는지
+    if(d.short && d.flow){
+      const fl = d.flow, projLeft = proj!==null ? d.F - proj : null;
+      let c2 = line('한 달 수입', fl.income) + line('− 대출', fl.loan, 'minus') + line('− 엄마', fl.mom, 'minus')
+        + line(`− 할부 ${d.instList.length}건`, fl.inst, 'minus', d.instList.length ? list(d.instList) : '') + line('− 생활비 한도', fl.cap, 'minus')
+        + line('= 모자라는 돈', d.short, 'eq bad');
+      let msg = '';
+      if(projLeft!==null){
+        const fill = d.short - projLeft;
+        c2 += line(projLeft>=0 ? '− 이 속도면 남을 생활비' : '+ 이 속도면 넘을 생활비', Math.abs(projLeft), projLeft>=0?'minus':'');
+        c2 += line(fill>0 ? '= 따로 채워야 할 돈' : '= 메우고도 남는 돈', Math.abs(fill), 'eq big'+(fill>0?' bad':''));
+        msg = fill>0 ? `남는 생활비 ${W(Math.max(0,projLeft))}은 옮기지 말고 카드값 통장에 두세요. 그래도 모자란 <b>${W(fill)}</b>은 보너스나 모아 둔 돈에서 채워야 해요.`
+          : `남는 생활비로 모자라는 돈을 다 메우고 ${W(-fill)}이 남아요. 그 ${W(-fill)}만 예비비로 옮기면 돼요.`;
+      }
+      const need = remain - d.short;
+      msg += need>0 ? ` 따로 채울 돈 없이 끝내려면 남은 ${d.daysLeft}일 동안 하루 <b>${W(need/d.daysLeft)}</b> 안에서 쓰면 돼요.`
+        : ` 남은 생활비를 하나도 안 써도 ${W(-need)}은 따로 채워야 하는 달이에요.`;
+      out.push(`<h4 class="advh">😳 이번 달 모자라는 돈</h4><div class="advcalc">${c2}</div><p class="advp">${msg.trim()}</p>
+        <p class="small dim" style="margin:-2px 0 0">"모자라는 돈"은 생활비 한도 ${W(fl.cap)}을 다 쓴다고 보고 계산한 거예요. 생활비를 덜 쓴 만큼 줄어요.</p>`);
+    }
   }
   // 💼 전문가 한마디 (누를 때마다 바뀜)
   const ex = pickExpert(d, 2);
