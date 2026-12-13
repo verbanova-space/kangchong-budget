@@ -127,6 +127,8 @@ h2{font-family:var(--cute);font-size:17px;margin:0 0 12px;color:var(--text);font
 .typebar button{flex:1;padding:9px;border-radius:12px;font-family:var(--cute);font-size:16px;color:var(--dim);transition:.15s}
 .typebar button.on{background:var(--card);color:var(--accent-deep);box-shadow:0 2px 0 var(--line)}
 .typebar button[data-type=income].on{color:var(--green)}
+.typebar button[data-type=transfer].on{color:#6B7FA8}
+.item .money.xfer{color:#6B7FA8}
 .amount-display{font-family:var(--cute);font-size:40px;text-align:right;padding:4px 6px 10px;min-height:60px;font-variant-numeric:tabular-nums}
 .amount-display .unit{font-size:22px;color:var(--dim);margin-left:4px}
 .amount-display.empty{color:var(--mute)}
@@ -422,6 +424,7 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
     <div class="typebar" id="typebar">
       <button data-type="expense" class="on">지출</button>
       <button data-type="income">수입</button>
+      <button data-type="transfer" title="돈이 나가거나 들어온 게 아니라 그냥 옮긴 것">이체</button>
     </div>
     <div class="amount-display empty" id="amountDisplay">0<span class="unit">원</span></div>
     <div class="keypad" id="keypad"></div>
@@ -640,7 +643,7 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
   <div class="sheet">
     <h3>내역 수정</h3>
     <div class="typebar" id="editType">
-      <button data-type="expense">지출</button><button data-type="income">수입</button>
+      <button data-type="expense">지출</button><button data-type="income">수입</button><button data-type="transfer">이체</button>
     </div>
     <label class="small dim">금액</label>
     <input id="editAmount" inputmode="numeric" style="margin:4px 0 10px">
@@ -850,10 +853,14 @@ const DEFAULT_CATS = [
   {id:'salary', name:'월급', icon:'💰', type:'income'},
   {id:'income-etc', name:'기타수입', icon:'💵', type:'income'},
   {id:'subsidy', name:'출산지원금', icon:'💝', type:'income'},
+  {id:'xfer-mom', name:'엄마와 주고받음', icon:'🌹', type:'transfer'},
+  {id:'xfer-acct', name:'내 통장끼리', icon:'🔁', type:'transfer'},
+  {id:'xfer-etc', name:'기타 이체', icon:'↔️', type:'transfer'},
 ];
 // 가게 이름 키워드 → 기본 분류 (사용자가 고르면 rules가 우선)
 const NEW_CATS_V2 = ['finance','allowance','travel'];
 const NEW_CATS_V3 = ['tax','carhome','baby','subsidy'];
+const NEW_CATS_V4 = ['xfer-mom','xfer-acct','xfer-etc'];
 const KEYWORDS = [
   [/재산세|자동차세|주민세|지방세|국세|세금|과태료/,'tax'],
   [/정비|타이어|카센터|세차|자동차보험|엔진오일|블루핸즈|오토큐|스피드메이트|수리|인테리어|철물/,'carhome'],
@@ -883,8 +890,11 @@ function load(){
   if(d.cats && (d.catVer||1) < 3){ // 새 카테고리 추가 (한 번만)
     ((d.catVer||1) < 2 ? NEW_CATS_V2.concat(NEW_CATS_V3) : NEW_CATS_V3).forEach(id=>{ if(!cats.find(c=>c.id===id)){ const c = DEFAULT_CATS.find(x=>x.id===id); const i = c.type==='income' ? cats.length : cats.findIndex(x=>x.id==='etc'); cats.splice(i<0?cats.length:i, 0, Object.assign({}, c)); } });
   }
+  if(d.cats && (d.catVer||1) < 4){ // 이체 분류 추가 (한 번만)
+    NEW_CATS_V4.forEach(id=>{ if(!cats.find(c=>c.id===id)) cats.push(Object.assign({}, DEFAULT_CATS.find(x=>x.id===id))); });
+  }
   return {
-    catVer: 3,
+    catVer: 4,
     tx: d.tx || [],
     cats,
     favs: d.favs || [],
@@ -1417,7 +1427,7 @@ function txItemHTML(t, withSel){
         ${withSel?`<span class="ck">${on?'✓':''}</span>`:''}
         <span class="ico" style="--c:${catColor(t.cat)}">${cat(t.cat).icon}</span>
         <span class="txt"><b>${esc(t.memo || cat(t.cat).name)}${pocketOf(t)!=='home'?`<span class="pbadge">${POCKETS[pocketOf(t)].icon}</span>`:''}${matchFixed(t)?'<span class="pbadge">📌</span>':''}${t.note?'<span class="pbadge">📝</span>':''}${(t.photos||[]).length?'<span class="pbadge">📷'+(t.photos.length>1?t.photos.length:'')+'</span>':''}</b><span>${esc(cat(t.cat).name)}${t.time?' · '+t.time:''}${t.card?' · '+esc(t.card):''}${t.inst?`<span class="note">${instNote(t)}</span>`:''}${t.note?`<span class="note">📝 ${esc(t.note.split('\n')[0].slice(0,40))}</span>`:''}</span></span>
-        <span class="money ${t.type==='income'?'inc':'exp'}">${t.type==='income'?'+':'-'}${won(t.amount)}</span>
+        <span class="money ${t.type==='income'?'inc':t.type==='transfer'?'xfer':'exp'}">${t.type==='income'?'+':t.type==='transfer'?'↔ ':'-'}${won(t.amount)}</span>
       </button>`;
 }
 
@@ -1430,7 +1440,7 @@ function renderCal(p, txs){
   $('#cInc').textContent = won(inc); $('#cExp').textContent = won(exp);
   $('#cNet').textContent = (inc-exp>0?'+':'') + won(inc-exp);
   const byDay = {};
-  txs.forEach(t=>{ const d = byDay[t.date] = byDay[t.date] || {i:0, e:0, list:[]}; d[t.type==='income'?'i':'e'] += t.amount; d.list.push(t); });
+  txs.forEach(t=>{ const d = byDay[t.date] = byDay[t.date] || {i:0, e:0, list:[]}; if(t.type==='income') d.i += t.amount; else if(t.type==='expense') d.e += t.amount; d.list.push(t); });
   const start = ymd(p.start), end = ymd(p.end), today = todayStr();
   if(!calSel || calSel < start || calSel > end) calSel = (today >= start && today <= end) ? today : null;
   let html = '';
@@ -1933,7 +1943,7 @@ function fileRowsToItems(f){
   return out;
 }
 function findDup(it){
-  if(it.bank && it.dir==='in') return S.tx.some(t=>t.type==='income' && t.amount===it.amount && t.date===it.date) ? 'same' : '';
+  if(it.bank && it.dir==='in') return S.tx.some(t=>(t.type==='income'||t.type==='transfer') && t.amount===it.amount && t.date===it.date) ? 'same' : '';
   if(it.bank && S.tx.some(t=>t.auto && t.amount===it.amount && monthKey(t.date)===monthKey(it.date))) return 'similar';
   if(it.ref && S.tx.some(t=>t.ref && t.ref===it.ref && t.amount===it.amount)) return 'same';
   return S.tx.some(t=>t.type==='expense' && t.amount===it.amount && t.date===it.date && (
@@ -1948,7 +1958,7 @@ function rebuildImport(){
       const key = (it.cancel?'c':'a') + (it.ref ? 'r'+it.ref+'|'+it.amount : [it.date,it.time,it.amount,it.merchant].join('|'));
       if(seen.has(key)) return; seen.add(key); // 파일끼리 겹친 줄
       let dup = it.cancel ? '' : findDup(it);
-      const catId = it.bank && it.dir==='in' ? (/급여|월급|급$/.test(it.counter) ? 'salary' : 'income-etc') : guessCat(it.merchant, it.industry);
+      const catId = it.bank && it.dir==='in' ? (/급여|월급|급$/.test(it.counter) ? 'salary' : (S.rules[it.merchant] && cat(S.rules[it.merchant]).type!=='expense' ? S.rules[it.merchant] : 'income-etc')) : guessCat(it.merchant, it.industry);
       const pocket = POCKETS[S.userPocket[it.counter]] ? S.userPocket[it.counter] : guessPocket(it.merchant, catId, it.user, it.date);
       if(it.instMonths){ // 할부: 카드값 나갈 때마다 나눠서
         const same = S.inst.some(p=>(it.ref && p.ref===it.ref) || (p.merchant===it.merchant && p.total===it.amount && p.bought===it.date));
@@ -2036,7 +2046,7 @@ function renderImport(){
   });
 
   // 목록
-  const expCats = S.cats.filter(c=>c.type==='expense'), incCats = S.cats.filter(c=>c.type==='income');
+  const expCats = S.cats.filter(c=>c.type==='expense'), incCats = S.cats.filter(c=>c.type==='income' || c.type==='transfer');
   const skipU = r => S.userPocket[r.user]==='skip';
   const visible = IMP.rows.filter(r=>!r.hidden && !skipU(r));
   $('#importHead').style.display = visible.length ? '' : 'none';
@@ -2128,8 +2138,9 @@ $('#importAdd').onclick = ()=>{
       return;
     }
     if(r.bank){
-      addTx({type:r.dir==='in'?'income':'expense', amount:r.amount, cat:r.cat, memo:r.merchant, merchant:r.merchant, date:r.date, time:r.time, account:r.account, pocket, source:'bank'});
+      addTx({type:r.dir==='in'?(cat(r.cat).type==='transfer'?'transfer':'income'):'expense', amount:r.amount, cat:r.cat, memo:r.merchant, merchant:r.merchant, date:r.date, time:r.time, account:r.account, pocket, source:'bank'});
       if(r.dir==='out' && r.merchant && r.cat!=='etc') S.rules[r.merchant] = r.cat;
+      if(r.dir==='in' && r.merchant){ if(cat(r.cat).type==='transfer') S.rules[r.merchant] = r.cat; else if(cat(S.rules[r.merchant]||'').type==='transfer') delete S.rules[r.merchant]; } // 엄마처럼 늘 이체로 보낼 사람은 기억
       return;
     }
     if(r.action){ // 취소 반영
@@ -2175,8 +2186,8 @@ function renderSettings(){
   const sd = $('#startDay');
   if(!sd.options.length) for(let d=1; d<=28; d++) sd.add(new Option(d+'일', d));
   sd.value = S.startDay;
-  $('#catList').innerHTML = ['expense','income'].map(type=>`
-    <div class="small dim" style="margin:8px 0 2px"${type==='income'?' data-fold="1" data-fold-head="1"':''}>${type==='expense'?'지출':'수입'}</div>
+  $('#catList').innerHTML = ['expense','income','transfer'].map(type=>`
+    <div class="small dim" style="margin:8px 0 2px"${type!=='expense'?' data-fold="1" data-fold-head="1"':''}>${type==='expense'?'지출':type==='income'?'수입':'이체 (수입·지출에 안 들어가요)'}</div>
     ${S.cats.filter(c=>c.type===type).map(c=>`<div class="setrow"><span class="grow">${c.icon} ${esc(c.name)}</span>
       ${c.id==='etc'?'':`<button class="x" data-id="${c.id}">✕</button>`}</div>`).join('')}`).join('');
   $('#catList').querySelectorAll('.x').forEach(b=>b.onclick=()=>{
@@ -2252,7 +2263,7 @@ $('#shareBackup').onclick = ()=>doBackup('share');
 $('#exportJson').onclick = ()=>doBackup('save');
 $('#exportCsv').onclick = ()=>{
   const rows = [['날짜','시간','구분','주머니','카테고리','금액','메모','카드','할부']].concat(
-    allTx().sort((a,b)=>a.date.localeCompare(b.date)).map(t=>[t.date,t.time||'',t.type==='income'?'수입':'지출',POCKETS[pocketOf(t)].name,cat(t.cat).name,t.amount,t.memo||'',t.card||'',t.inst?instNote(t):'']));
+    allTx().sort((a,b)=>a.date.localeCompare(b.date)).map(t=>[t.date,t.time||'',t.type==='income'?'수입':t.type==='transfer'?'이체':'지출',POCKETS[pocketOf(t)].name,cat(t.cat).name,t.amount,t.memo||'',t.card||'',t.inst?instNote(t):'']));
   const csv = '﻿' + rows.map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
   download(`가계부-${todayStr()}.csv`, csv, 'text/csv');
 };
