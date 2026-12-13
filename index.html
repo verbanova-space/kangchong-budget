@@ -600,6 +600,7 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
     </div>
     <div id="parsedList"></div>
     <p class="small" id="parseNote" style="color:var(--red);margin:0 0 6px"></p>
+    <div class="small" style="margin:0 0 6px"><button class="lnk" id="skipBtn" type="button">🗂 건너뛴 문자 기록 보기</button></div><div id="skipBox" hidden></div>
     <div class="row" style="margin-top:8px">
       <button class="btn ghost" id="pasteClose" style="flex:1">닫기</button>
       <button class="btn" id="pasteAdd" style="flex:2" disabled>추가</button>
@@ -1682,6 +1683,19 @@ function parseOne(raw){
   const merchant = s.split(/\n/).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).join(' ').trim();
   return {amount, date, time, merchant, card, cancel, loose, raw};
 }
+const SKIP_KEY = 'kc-skipped-sms'; // 이 기기에만 저장 (서버로 보내지 않아요)
+const skipLoad = () => { try{ return JSON.parse(localStorage.getItem(SKIP_KEY)||'[]'); }catch(e){ return []; } };
+const skipSave = l => { try{ localStorage.setItem(SKIP_KEY, JSON.stringify(l)); }catch(e){} };
+function renderSkip(){
+  const box = $('#skipBox'), log = skipLoad();
+  box.innerHTML = log.length
+    ? `<div class="badmsg" style="margin:0 0 6px;padding:8px 10px;border-radius:12px;background:var(--bg);border:1.5px solid var(--line)"><div class="small dim" style="margin-bottom:4px">최근에 못 읽은 문자 ${log.length}개 (이 폰에만 저장돼요)</div>`
+      + log.map(x=>`<div class="small" style="padding:5px 0;border-top:1px dashed var(--line);word-break:break-all"><span class="dim">${new Date(x.t).getMonth()+1}/${new Date(x.t).getDate()} ${x.w?'⚠️ 확인 필요':'ℹ️ 결제 문자 아님'}</span><br>${esc(x.m)}</div>`).join('')
+      + `<button class="lnk" id="skipClear" type="button" style="margin-top:6px">기록 모두 지우기</button></div>`
+    : '<p class="small dim" style="margin:0 0 6px">아직 못 읽은 문자가 없어요. 👍</p>';
+  const c = $('#skipClear'); if(c) c.onclick = ()=>{ skipSave([]); renderSkip(); };
+}
+$('#skipBtn').onclick = ()=>{ const box = $('#skipBox'); box.hidden = !box.hidden; if(!box.hidden) renderSkip(); };
 let parsed = [];
 function runParse(list){ // list: 받은편지함처럼 문자가 이미 하나씩 나뉘어 있을 때
   const msgs = Array.isArray(list) ? list : splitMessages($('#pasteText').value);
@@ -1703,6 +1717,9 @@ function runParse(list){ // list: 받은편지함처럼 문자가 이미 하나�
     : /(승인|취소|결제)/.test(m) ? ['"○○원" 금액이 안 보여요. 문자가 중간에 잘렸거나 두 줄로 나뉜 것 같아요. 처음부터 끝까지 한 번에 복사해 주세요.', 1]
     : ['카드 결제 문자 같지 않아요. 그냥 넘어가도 돼요.', 0];
   const note = $('#parseNote');
+  if(bad.length){ const log = skipLoad(), now = Date.now();
+    bad.forEach(m=>{ const t = m.replace(/\s+/g,' ').trim().slice(0,200); if(t && !log.some(x=>x.m===t)) log.unshift({t:now, m:t, w:why(m)[1]}); });
+    skipSave(log.slice(0,30)); }
   note.innerHTML = failed ? `<details open><summary>금액을 못 찾은 문자가 ${failed}개 있어요 <span class="dim">(눌러서 보기)</span></summary>${bad.map(m=>{ const w = why(m); return `<div class="badmsg"><div class="small dim">${w[1]?'⚠️ ':'ℹ️ '}${esc(w[0])}</div><div class="small">${esc(m.replace(/\s+/g,' ').trim().slice(0,90))}${m.length>90?'…':''}</div></div>`; }).join('')}</details>` : '';
   if(msgs.length && !parsed.length) toast('카드 결제 문자를 찾지 못했어요');
 }
@@ -1733,8 +1750,8 @@ function updateAddBtn(){
   $('#pasteAdd').disabled = !n; $('#pasteAdd').textContent = n ? `${n}건 추가` : '추가';
 }
 function openPaste(text){
-  $('#pasteSheet').classList.add('on');
-  if(text){ $('#pasteText').value = text; runParse(); }
+  $('#pasteSheet').classList.add('on'); $('#skipBox').hidden = true;
+  if(text){ $('#pasteText').value = text; runParse(); } else if(!$('#pasteText').value.trim()) $('#parseNote').innerHTML = '';
 }
 $('#pasteBtn').onclick = ()=>openPaste();
 $('#pasteClose').onclick = ()=>$('#pasteSheet').classList.remove('on');
@@ -1754,7 +1771,7 @@ $('#pasteAdd').onclick = ()=>{
     if(p.pocketSet && p.merchant && !isGenericShop(p.merchant)){ if(pk==='home') delete S.pocketRules[p.merchant]; else S.pocketRules[p.merchant] = pk; }
   });
   save(); renderAll();
-  $('#pasteText').value=''; parsed=[]; renderParsed();
+  $('#pasteText').value=''; parsed=[]; renderParsed(); $('#parseNote').innerHTML = '';
   $('#pasteSheet').classList.remove('on');
   celebrate($('#pasteBtn'), Math.min(chosen.length+2,8));
   const momN = chosen.filter(p=>p.pocket==='mom').length;
