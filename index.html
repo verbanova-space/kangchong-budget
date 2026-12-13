@@ -96,6 +96,7 @@ h2{font-family:var(--cute);font-size:17px;margin:0 0 12px;color:var(--text);font
 .advx.pri2{border-color:color-mix(in srgb,var(--amber) 45%,var(--line))}
 .advpop{animation:fadein .25s ease}
 .advbar .bar{margin:0}
+.parsed .pnote{width:100%;margin:6px 0 0;padding:8px 10px;font-size:13.5px;border-radius:12px}
 #parseNote summary{cursor:pointer;font-weight:700}
 #parseNote .badmsg{margin:6px 0;padding:8px 10px;border-radius:12px;background:var(--bg);border:1.5px solid var(--line);color:var(--text);word-break:break-all}
 .advcalc{background:var(--bg);border:1.5px solid var(--line);border-radius:16px;padding:6px 12px;font-size:14px}
@@ -1734,6 +1735,7 @@ function renderParsed(){
         <div class="small dim">${p.date.slice(5).replace('-','/')} ${p.time} · ${esc(p.card)}
           ${p.loose?'<span class="tag warn">형식 확인</span>':''}${p.cancel?'<span class="tag warn">취소 문자</span>':''}${p.dup?'<span class="tag warn">이미 있음</span>':''}</div>
         <select data-i="${i}">${expCats.map(c=>`<option value="${c.id}" ${c.id===p.cat?'selected':''}>${c.icon} ${esc(c.name)}</option>`).join('')}</select>
+        <input class="pnote" data-i="${i}" value="${esc(p.note||'')}" placeholder="📝 메모 (선택) 예: 엄마 병원 진료비" maxlength="200">
         <div class="pkseg" data-i="${i}">${POCKET_ORDER.map(k=>`<button type="button" class="${(p.pocket||'home')===k?'on':''}" style="--c:${POCKETS[k].c}" data-k="${k}">${POCKETS[k].icon} ${k==='hubby'?'남편':POCKETS[k].name}</button>`).join('')}</div>
       </div>
     </div>`).join('');
@@ -1743,6 +1745,7 @@ function renderParsed(){
   box.querySelectorAll('input[type=checkbox]').forEach(c=>c.onchange=()=>{ parsed[+c.dataset.i].checked=c.checked; updateAddBtn(); });
   box.querySelectorAll('select').forEach(s=>s.onchange=()=>{ parsed[+s.dataset.i].cat=s.value; });
   box.querySelectorAll('.mname').forEach(m=>m.oninput=()=>{ parsed[+m.dataset.i].merchant=m.value.trim(); });
+  box.querySelectorAll('.pnote').forEach(m=>m.oninput=()=>{ parsed[+m.dataset.i].note=m.value.trim(); });
   updateAddBtn();
 }
 function updateAddBtn(){
@@ -1765,7 +1768,7 @@ $('#pasteAdd').onclick = ()=>{
   const chosen = parsed.filter(p=>p.checked);
   chosen.forEach(p=>{
     const pk = p.pocket || 'home';
-    addTx({type:'expense', amount:p.amount, cat:p.cat, memo:p.merchant, merchant:p.merchant, date:p.date, time:p.time, card:p.card, pocket:pk});
+    addTx(Object.assign({type:'expense', amount:p.amount, cat:p.cat, memo:p.merchant, merchant:p.merchant, date:p.date, time:p.time, card:p.card, pocket:pk}, p.note ? {note:p.note} : {}));
     if(p.merchant) S.rules[p.merchant] = p.cat;
     // 직접 고른 주머니는 그 가게에 기억 (쿠팡·마트처럼 여러 물건이 섞이는 곳은 빼고)
     if(p.pocketSet && p.merchant && !isGenericShop(p.merchant)){ if(pk==='home') delete S.pocketRules[p.merchant]; else S.pocketRules[p.merchant] = pk; }
