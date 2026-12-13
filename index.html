@@ -96,6 +96,8 @@ h2{font-family:var(--cute);font-size:17px;margin:0 0 12px;color:var(--text);font
 .advx.pri2{border-color:color-mix(in srgb,var(--amber) 45%,var(--line))}
 .advpop{animation:fadein .25s ease}
 .advbar .bar{margin:0}
+#parseNote summary{cursor:pointer;font-weight:700}
+#parseNote .badmsg{margin:6px 0;padding:8px 10px;border-radius:12px;background:var(--bg);border:1.5px solid var(--line);color:var(--text);word-break:break-all}
 .advcalc{background:var(--bg);border:1.5px solid var(--line);border-radius:16px;padding:6px 12px;font-size:14px}
 .advcalc .cl{display:block}
 .advcalc .cl:not(details),.advcalc .cl>summary{display:flex;justify-content:space-between;gap:8px;padding:5px 0;list-style:none;cursor:default}
@@ -1694,7 +1696,14 @@ function runParse(list){ // list: 받은편지함처럼 문자가 이미 하나�
     return Object.assign(p, {cat:cat0, pocket:guessPocket(p.merchant, cat0, '', p.date), dup, checked:!dup && !p.cancel});
   });
   renderParsed();
-  $('#parseNote').innerHTML = failed ? `금액을 못 찾은 메시지가 ${failed}개 있어요. 그 문자는 직접 입력해 주세요.` : '';
+  // 못 읽은 문자는 어떤 문자인지, 왜 못 읽었는지 보여 줘요
+  const bad = msgs.filter((m,i)=>!results[i]);
+  const why = m => /인증|OTP|비밀번호|보안|광고|\(광고\)|이벤트|혜택|쿠폰|배송|택배/.test(m) ? ['카드 결제 문자가 아니에요. 그냥 넘어가도 돼요.', 0]
+    : /USD|JPY|EUR|CNY|달러|엔화|위안|유로|\$/.test(m) ? ['해외 결제인데 원화 금액이 없어요. 앱에서 환산된 금액을 보고 직접 넣어 주세요.', 1]
+    : /(승인|취소|결제)/.test(m) ? ['"○○원" 금액이 안 보여요. 문자가 중간에 잘렸거나 두 줄로 나뉜 것 같아요. 처음부터 끝까지 한 번에 복사해 주세요.', 1]
+    : ['카드 결제 문자 같지 않아요. 그냥 넘어가도 돼요.', 0];
+  const note = $('#parseNote');
+  note.innerHTML = failed ? `<details open><summary>금액을 못 찾은 문자가 ${failed}개 있어요 <span class="dim">(눌러서 보기)</span></summary>${bad.map(m=>{ const w = why(m); return `<div class="badmsg"><div class="small dim">${w[1]?'⚠️ ':'ℹ️ '}${esc(w[0])}</div><div class="small">${esc(m.replace(/\s+/g,' ').trim().slice(0,90))}${m.length>90?'…':''}</div></div>`; }).join('')}</details>` : '';
   if(msgs.length && !parsed.length) toast('카드 결제 문자를 찾지 못했어요');
 }
 function renderParsed(){
