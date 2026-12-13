@@ -96,6 +96,12 @@ h2{font-family:var(--cute);font-size:17px;margin:0 0 12px;color:var(--text);font
 .advx.pri2{border-color:color-mix(in srgb,var(--amber) 45%,var(--line))}
 .advpop{animation:fadein .25s ease}
 .advbar .bar{margin:0}
+.fixbox{border:2px solid var(--red);background:color-mix(in srgb,var(--red) 8%,var(--card))}
+.fixbox h2{color:var(--red);margin:0 0 4px}
+.fixbox .item .money,.fixbox .item .txt b{color:var(--red)}
+.fixbox .why{display:block;font-size:12px;color:var(--red);margin-top:2px;font-weight:700}
+.foodsub{margin:-2px 0 8px 14px;padding:6px 10px;border-left:3px solid var(--line);font-size:13px}
+.foodsub div{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
 .parsed .pnote{width:100%;margin:6px 0 0;padding:8px 10px;font-size:13.5px;border-radius:12px}
 #parseNote summary{cursor:pointer;font-weight:700}
 #parseNote .badmsg{margin:6px 0;padding:8px 10px;border-radius:12px;background:var(--bg);border:1.5px solid var(--line);color:var(--text);word-break:break-all}
@@ -451,6 +457,7 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
 <!-- ============ 내역 ============ -->
 <section class="page" id="page-list">
 <div class="wrap">
+  <div class="card fixbox" id="fixBox" hidden></div>
   <div class="monthnav"><button id="prevM">‹</button><b id="monthLabel"></b><button id="nextM">›</button></div>
   <div class="seg" id="listSeg"><button data-v="cal">📅 달력</button><button data-v="list">📒 내역</button></div>
   <div class="chips tight" id="pocketFilter" style="margin:0 0 10px"></div>
@@ -1471,7 +1478,25 @@ function setListView(v){
   $('#listSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.v===v));
 }
 
+/* 금액이나 내용이 덜 들어간 내역: 날짜와 달에 상관없이 내역 맨 위에 빨간 칸으로 모아 둬요 */
+function incompleteWhy(t){
+  const why = [];
+  if(!(t.amount > 0)) why.push('금액이 없어요');
+  if(!S.cats.some(c=>c.id===t.cat)) why.push('분류가 없어요');
+  else if(t.type==='expense' && t.cat==='etc' && !(t.memo||t.merchant||t.note||'').trim()) why.push('가게·내용이 없어요');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(t.date||'')) why.push('날짜가 이상해요');
+  return why;
+}
+function renderFixBox(){
+  const box = $('#fixBox');
+  const bad = S.tx.map(t=>[t, incompleteWhy(t)]).filter(x=>x[1].length).sort((a,b)=>String(b[0].date).localeCompare(String(a[0].date)));
+  box.hidden = !bad.length; if(!bad.length){ box.innerHTML=''; return; }
+  box.innerHTML = `<h2>⚠️ 확인이 필요한 내역 ${bad.length}건</h2><p class="small dim" style="margin:0 0 6px">금액이나 내용이 덜 들어갔어요. 눌러서 고쳐 주세요. (날짜와 상관없이 여기 모아 둬요)</p>`
+    + bad.map(([t,w])=>txItemHTML(t,false).replace('</span>\n        <span class="money', `<span class="why">⚠️ ${w.join(' · ')} · ${esc(String(t.date||'날짜 없음').slice(0,10))}</span></span>\n        <span class="money`)).join('');
+  box.querySelectorAll('.item').forEach(b=>b.onclick=()=>openEdit(b.dataset.id));
+}
 function renderList(){
+  renderFixBox();
   const p = periodOf(viewDate);
   $('#monthLabel').textContent = p.label;
   renderPocketFilter();
@@ -1493,6 +1518,11 @@ function renderList(){
       `<div class="subtotal"><span>한 달 평균</span><span class="money">${won(avg)}</span></div>`;
   } else trend.style.display = 'none';
 
+  // 식비 안을 배달·외식·집에서 먹는 것으로 나눠요
+  const GROC = /마트|식자재|정육|축산|반찬|농협|하나로|수산|청과|과일|채소|쌀|시장|이마트|홈플러스|코스트코|컬리|오아시스|푸드마켓|노브랜드|식품/;
+  const foodKind = t => { const n = t.merchant||t.memo||''; return TIP_GROUPS[0].re.test(n) ? 'deliv' : GROC.test(n) ? 'home' : 'out'; };
+  const foodSub = {deliv:0, out:0, home:0}; let foodTot = 0;
+  txs.filter(t=>t.type==='expense' && t.cat==='food').forEach(t=>{ foodSub[foodKind(t)] += t.amount; foodTot += t.amount; });
   // 카테고리별
   const byCat = {};
   txs.filter(t=>t.type==='expense').forEach(t=>byCat[t.cat]=(byCat[t.cat]||0)+t.amount);
@@ -1501,7 +1531,7 @@ function renderList(){
   $('#catBreakdown').innerHTML = `<h2>${listPocket==='all'?'카테고리별 지출':POCKETS[listPocket].icon+' '+POCKETS[listPocket].name+' · 분야별'}</h2>` + (cats.length ? cats.map(([id,v])=>`
     <div class="catrow"><span style="width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${cat(id).icon} ${esc(cat(id).name)}</span>
     <div class="bar" style="--c:${catColor(id)}"><i style="width:${v/max*100}%"></i></div>
-    <span class="money" style="width:96px;text-align:right">${won(v)}</span></div>`).join('') : '<div class="empty-msg"><b>🌱</b>아직 지출이 없어요</div>');
+    <span class="money" style="width:96px;text-align:right">${won(v)}</span></div>${id==='food' && foodTot ? `<div class="foodsub">${[['deliv','🛵 배달'],['out','🍽️ 외식'],['home','🛒 식비 (집에서 먹는 것)']].filter(([k])=>foodSub[k]).map(([k,l])=>`<div><span>${l} <span class="dim">${Math.round(foodSub[k]/foodTot*100)}%</span></span><span class="money">${won(foodSub[k])}</span></div>`).join('')}<div class="dim" style="font-size:11.5px;display:block">가게 이름으로 나눠요: 배달앱 → 배달, 마트·정육점·반찬가게 등 → 집에서 먹는 것, 나머지 → 외식</div></div>` : ''}`).join('') : '<div class="empty-msg"><b>🌱</b>아직 지출이 없어요</div>');
 
   // 날짜별
   if(!txs.length){ $('#listBox').innerHTML = '<div class="empty-msg"><b>🐰</b>이 기간엔 기록이 없어요</div>'; return; }
