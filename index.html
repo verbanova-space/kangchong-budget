@@ -3039,7 +3039,7 @@ function insights(p){
   const SUBS = [['쿠팡 와우 멤버십',/와우\s*멤버십/],['휴대폰 보험',/분실파손보험|폰보험/],['유튜브 프리미엄',/유튜브/],['넷플릭스',/넷플릭스/],['LG전자 구독',/LG전자\s*구독/],['카카오 구독',/카카오\s*MY\s*구독/i]];
   SUBS.forEach(([name,re])=>{ const list = txs.filter(t=>re.test(t.merchant||t.memo||'')); const kinds = new Set(list.map(t=>(t.card||t.account||'')+t.amount)); if(list.length>=2 && kinds.size>=2) tips.push({icon:'🔁', text:`${josa(name,'이','가')} 이번 달 ${list.length}번 나갔어요 (${won(sum(list))}). 겹치는 게 없는지 확인해 보세요.`}); });
   // 2) 자주 쓰는 작은 돈
-  TIP_GROUPS.forEach(g=>{ const list = txs.filter(t=>!t.inst && g.re.test(t.merchant||t.memo||'')); if(list.length>=g.min) tips.push({icon:g.icon, text:`${g.name} ${list.length}번 · ${won(sum(list))}. 한 주에 한 번만 줄여도 한 달 약 ${won(Math.round(sum(list)/list.length*4/1000)*1000)} 아낄 수 있어요.`}); });
+  TIP_GROUPS.forEach(g=>{ const list = txs.filter(t=>!t.inst && g.re.test(t.merchant||t.memo||'')); if(list.length>=g.min) tips.push({icon:g.icon, text:`${g.name} ${list.length}번 · ${won(sum(list))}${g.name==='배달' ? ' ('+[...new Set(list.map(t=>(t.merchant||t.memo||'').replace(/\s+/g,' ').trim()))].slice(0,3).join(', ')+')' : ''}. 한 주에 한 번만 줄여도 한 달 약 ${won(Math.round(sum(list)/list.length*4/1000)*1000)} 아낄 수 있어요.`}); });
   // 3) 지난달보다 크게 는 분야 (생활비)
   const prev = periodOf(new Date(p.start.getTime()-86400000));
   const byCat = (period) => { const m = {}; allTx().filter(t=>t.type==='expense' && inPeriod(t,period) && pocketOf(t)==='home' && !t.inst && !matchFixed(t)).forEach(t=>m[t.cat]=(m[t.cat]||0)+t.amount); return m; };
@@ -3106,7 +3106,8 @@ function adviceData(){
   const instList = allTx().filter(t=>t.type==='expense' && inPeriod(t,p) && t.inst && (pocketOf(t)==='home'||pocketOf(t)==='special')).map(t=>({name:t.merchant||t.memo||'할부', amt:t.amount}));
   let flow = null;
   if(capMode()){ const cp = capPlan(p); if(cp.income) flow = {income:cp.income, loan:cp.loan, mom:S.budgetMom||cp.mom, inst:cp.inst, cap:cp.cap, left:cp.leftover}; }
-  return {p, daysTotal, daysLeft, daysPassed, varSpent, today, F, limit, short, now:now1, avg, months:hist.length, tips: insights(p), fixPaid, fixDue, instList, homeInst:pl.homeInst, flow};
+  const deliv = varTx.filter(t=>advCatOf(t)==='delivery').map(t=>({n:(t.merchant||t.memo||'').replace(/\s+/g,' ').trim(), a:t.amount, d:t.date}));
+  return {p, daysTotal, daysLeft, daysPassed, varSpent, today, F, limit, short, deliv, now:now1, avg, months:hist.length, tips: insights(p), fixPaid, fixDue, instList, homeInst:pl.homeInst, flow};
 }
 /* 💼 전문가 한마디: 재정 상태에 맞는 조언 후보를 모아 두고, 누를 때마다 2개씩 돌아가며 보여줘요 */
 const advMem = {lastHead:'', seen:[]};
@@ -3270,10 +3271,13 @@ function adviceHTML(){
     else if(v > u){ note = `평소 한 달치(${W(u)})를 벌써 넘었어요. ${(CUT[c]??.5) <= .6 || c==='delivery' ? '이번 달은 쉬어 가요.' : '남은 날은 꼭 필요한 데만 써요.'}`; flag = 2; }
     else if(pace > u*1.15 && d.daysLeft>1){ note = `이 속도면 평소보다 ${W(pace-u)} 더 써요. 남은 날은 하루 ${W((u-v)/d.daysLeft)} 안에서!`; flag = 1; }
     else note = '평소 속도예요 👍';
-    return {c, v, u, note, flag};
+    let extra = '';
+    if(c==='delivery' && d.deliv.length){ const by = {}; d.deliv.forEach(x=>{ (by[x.n] = by[x.n] || {n:0,a:0}); by[x.n].n++; by[x.n].a += x.a; });
+      extra = `이번 달 배달로 본 결제 ${d.deliv.length}건: ` + Object.entries(by).sort((a,b)=>b[1].a-a[1].a).map(([n,o])=>`${n} ${o.n}건 ${W(o.a)}`).join(' · ') + '\n가게 이름에 배달의민족·배민·우아한형제들·요기요·쿠팡이츠·땡겨요가 들어 있으면 배달로 봐요. 분류(식비 등)와는 따로 세요.'; }
+    return {c, v, u, note, flag, extra};
   }).sort((a,b)=>b.flag-a.flag || b.v-a.v).slice(0,4);
   out.push(`<h4 class="advh">✂️ 줄여볼 곳</h4>`);
-  if(rows.length) out.push(rows.map(r=>`<div class="advrow"><div class="row between"><b>${name(r.c)}</b><span class="money">${W(r.v)}${r.u?` <small class="dim">/ 평소 ${W(r.u)}</small>`:''}</span></div>${r.note?`<div class="small ${r.flag?'':'dim'}" style="${r.flag?'color:var(--red)':''}">${esc(r.note)}</div>`:''}</div>`).join(''));
+  if(rows.length) out.push(rows.map(r=>`<div class="advrow"><div class="row between"><b>${name(r.c)}</b><span class="money">${W(r.v)}${r.u?` <small class="dim">/ 평소 ${W(r.u)}</small>`:''}</span></div>${r.note?`<div class="small ${r.flag?'':'dim'}" style="${r.flag?'color:var(--red)':''}">${esc(r.note)}</div>`:''}${r.extra?`<div class="small dim" style="margin-top:3px;white-space:pre-line">${esc(r.extra)}</div>`:''}</div>`).join(''));
   else out.push('<p class="advp dim">아직 이번 달에 자유롭게 쓴 돈이 없어요.</p>');
   d.tips.slice(0,3).forEach(t=>out.push(`<div class="advrow small">${t.icon} ${esc(t.text)}</div>`));
   // 4) 꿀팁 (누를 때마다 바뀜)
