@@ -548,6 +548,11 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
     <p class="small dim" style="margin:0 0 6px">문자 붙여넣기에서 카테고리를 고르면 자동으로 기억해요.</p>
     <div id="ruleList"></div>
   </div>
+  <div class="card" data-jump="📝 가게 메모">
+    <h2>가게 → 메모 자동 기억</h2>
+    <p class="small dim" style="margin:0 0 6px">문자 붙여넣기에서 메모를 적으면 그 가게는 다음에도 같은 메모가 미리 적혀요. 쿠팡·마트처럼 물건이 달라지는 곳은 기억하지 않아요.</p>
+    <div id="noteRuleList"></div>
+  </div>
   <div class="card" id="themeCard" data-jump="🎨 앱 모양">
     <h2>🎨 앱 모양</h2>
     <div class="themepick" id="themePick"></div>
@@ -890,6 +895,7 @@ function load(){
     excludeUsers: d.excludeUsers || [],
     userPocket: d.userPocket || Object.fromEntries((d.excludeUsers||[]).map(u=>[u,'skip'])),
     pocketRules: d.pocketRules || {},
+    noteRules: d.noteRules || {},
     pocketMatch: d.pocketMatch || [],
     fixed: d.fixed || [],
     inst: d.inst || [],
@@ -1629,17 +1635,19 @@ function guessCat(merchant, industry){
   if(industry) for(const [re,id] of INDUSTRY) if(re.test(industry) && ok(id)) return id;
   return 'etc';
 }
+// 카카오톡 알림톡·광고 꼬리말("채널 추가하고 … 카카오톡으로 받기" 등)은 결제 내용이 아니라서 줄째로 지워요
+const BOILER = /^[^\n]*(채널\s*추가|마케팅\s*메시지|카카오톡으로\s*받기|수신\s*거부|무료\s*거부|\(광고\))[^\n]*$/gm;
 function splitMessages(text){
-  const t = text.replace(/\r/g,'').trim();
+  const t = text.replace(/\r/g,'').replace(BOILER,'').trim();
   if(!t) return [];
   if(/\[Web발신\]/.test(t)) return t.split(/(?=\[Web발신\])/).map(s=>s.trim()).filter(Boolean);
   // [Web발신]이 없으면 '승인/취소'가 나올 때마다 새 문자로 본다
-  const parts = t.split(/\n\s*\n/);
+  const parts = t.split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean);
   if(parts.length>1) return parts;
   return t.split(/(?=(?:신한|KB|국민|롯데)[^\n]{0,12}(?:승인|취소))/).map(s=>s.trim()).filter(Boolean);
 }
 function parseOne(raw){
-  let s = raw.replace(/\[Web발신\]/g,' ')
+  let s = raw.replace(BOILER,'').replace(/\[Web발신\]/g,' ')
     .replace(/신한\s*SOL\s*페이|SOL\s*페이|신한\s*SOL|KB\s*Pay|KB\s*스타뱅킹|디지로카|롯데카드\s*앱/gi,' '); // 알림에 붙는 카드 앱 이름
   // 알림에 붙는 이름표(고객명·승인시각·승인번호 등)는 가게 이름이 아니라서 먼저 지워요
   s = s.replace(/승인\s*번호\s*[:：]?\s*\d*/g,' ')
@@ -1701,13 +1709,14 @@ let parsed = [];
 function runParse(list){ // list: 받은편지함처럼 문자가 이미 하나씩 나뉘어 있을 때
   const msgs = Array.isArray(list) ? list : splitMessages($('#pasteText').value);
   const results = msgs.map(parseOne);
-  const failed = results.filter(r=>!r).length;
   const seen = new Set();
   parsed = results.filter(Boolean).map(p=>{
     const k = [p.amount, p.date, p.time, p.cancel].join('|'); // 문자와 알림이 둘 다 온 경우
     const dup = seen.has(k) || S.tx.some(t=>t.amount===p.amount && t.date===p.date && (t.time||'')===p.time && (t.merchant||t.memo)===p.merchant);
     seen.add(k);
     const cat0 = guessCat(p.merchant);
+    const rn = !isGenericShop(p.merchant) && S.noteRules[p.merchant]; // 전에 적어 둔 메모 불러오기
+    if(rn) p.note = rn;
     return Object.assign(p, {cat:cat0, pocket:guessPocket(p.merchant, cat0, '', p.date), dup, checked:!dup && !p.cancel});
   });
   renderParsed();
@@ -1721,7 +1730,9 @@ function runParse(list){ // list: 받은편지함처럼 문자가 이미 하나�
   if(bad.length){ const log = skipLoad(), now = Date.now();
     bad.forEach(m=>{ const t = m.replace(/\s+/g,' ').trim().slice(0,200); if(t && !log.some(x=>x.m===t)) log.unshift({t:now, m:t, w:why(m)[1]}); });
     skipSave(log.slice(0,30)); }
-  note.innerHTML = failed ? `<details open><summary>금액을 못 찾은 문자가 ${failed}개 있어요 <span class="dim">(눌러서 보기)</span></summary>${bad.map(m=>{ const w = why(m); return `<div class="badmsg"><div class="small dim">${w[1]?'⚠️ ':'ℹ️ '}${esc(w[0])}</div><div class="small">${esc(m.replace(/\s+/g,' ').trim().slice(0,90))}${m.length>90?'…':''}</div></div>`; }).join('')}</details>` : '';
+  const failed = bad.filter(m=>why(m)[1]).length; // 결제 문자 같은데 못 읽은 것만 알려요 (인증번호·광고 같은 건 조용히 넘어가요)
+  const shown = bad.filter(m=>why(m)[1]);
+  note.innerHTML = failed ? `<details open><summary>금액을 못 읽은 결제 문자가 ${failed}개 있어요</summary>${shown.map(m=>{ const w = why(m); return `<div class="badmsg"><div class="small dim">${w[1]?'⚠️ ':'ℹ️ '}${esc(w[0])}</div><div class="small">${esc(m.replace(/\s+/g,' ').trim().slice(0,90))}${m.length>90?'…':''}</div></div>`; }).join('')}</details>` : '';
   if(msgs.length && !parsed.length) toast('카드 결제 문자를 찾지 못했어요');
 }
 function renderParsed(){
@@ -1735,7 +1746,7 @@ function renderParsed(){
         <div class="small dim">${p.date.slice(5).replace('-','/')} ${p.time} · ${esc(p.card)}
           ${p.loose?'<span class="tag warn">형식 확인</span>':''}${p.cancel?'<span class="tag warn">취소 문자</span>':''}${p.dup?'<span class="tag warn">이미 있음</span>':''}</div>
         <select data-i="${i}">${expCats.map(c=>`<option value="${c.id}" ${c.id===p.cat?'selected':''}>${c.icon} ${esc(c.name)}</option>`).join('')}</select>
-        <input class="pnote" data-i="${i}" value="${esc(p.note||'')}" placeholder="📝 메모 (선택) 예: 엄마 병원 진료비" maxlength="200">
+        <input class="pnote" data-i="${i}" value="${esc(p.note||'')}" placeholder="📝 메모 (선택) 예: 엄마 병원 진료비 · 적으면 이 가게는 다음에도 기억해요" maxlength="200">
         <div class="pkseg" data-i="${i}">${POCKET_ORDER.map(k=>`<button type="button" class="${(p.pocket||'home')===k?'on':''}" style="--c:${POCKETS[k].c}" data-k="${k}">${POCKETS[k].icon} ${k==='hubby'?'남편':POCKETS[k].name}</button>`).join('')}</div>
       </div>
     </div>`).join('');
@@ -1745,7 +1756,7 @@ function renderParsed(){
   box.querySelectorAll('input[type=checkbox]').forEach(c=>c.onchange=()=>{ parsed[+c.dataset.i].checked=c.checked; updateAddBtn(); });
   box.querySelectorAll('select').forEach(s=>s.onchange=()=>{ parsed[+s.dataset.i].cat=s.value; });
   box.querySelectorAll('.mname').forEach(m=>m.oninput=()=>{ parsed[+m.dataset.i].merchant=m.value.trim(); });
-  box.querySelectorAll('.pnote').forEach(m=>m.oninput=()=>{ parsed[+m.dataset.i].note=m.value.trim(); });
+  box.querySelectorAll('.pnote').forEach(m=>m.oninput=()=>{ const q = parsed[+m.dataset.i]; q.note = m.value.trim(); q.noteSet = true; });
   updateAddBtn();
 }
 function updateAddBtn(){
@@ -1770,6 +1781,7 @@ $('#pasteAdd').onclick = ()=>{
     const pk = p.pocket || 'home';
     addTx(Object.assign({type:'expense', amount:p.amount, cat:p.cat, memo:p.merchant, merchant:p.merchant, date:p.date, time:p.time, card:p.card, pocket:pk}, p.note ? {note:p.note} : {}));
     if(p.merchant) S.rules[p.merchant] = p.cat;
+    if(p.merchant && !isGenericShop(p.merchant) && (p.noteSet || p.note)){ if(p.note) S.noteRules[p.merchant] = p.note; else delete S.noteRules[p.merchant]; } // 가게마다 메모 기억 (지우면 잊어요)
     // 직접 고른 주머니는 그 가게에 기억 (쿠팡·마트처럼 여러 물건이 섞이는 곳은 빼고)
     if(p.pocketSet && p.merchant && !isGenericShop(p.merchant)){ if(pk==='home') delete S.pocketRules[p.merchant]; else S.pocketRules[p.merchant] = pk; }
   });
@@ -2180,6 +2192,11 @@ function renderSettings(){
   $('#ruleList').querySelectorAll('.x').forEach(b=>b.onclick=()=>{ delete S.rules[b.dataset.m]; save(); renderSettings(); });
   foldList($('#catList'), 'cat', 6, ':scope > .setrow:not([data-fold] ~ .setrow)', ':scope > [data-fold], :scope > [data-fold] ~ .setrow');
   foldList($('#ruleList'), 'rule', 5);
+  const nrs = Object.entries(S.noteRules||{});
+  $('#noteRuleList').innerHTML = nrs.length ? nrs.map(([m,n])=>`<div class="setrow"><span class="grow small">${esc(m)} → 📝 ${esc(n)}</span><button class="x" data-m="${esc(m)}">✕</button></div>`).join('')
+    : '<p class="small dim" style="margin:0">아직 없어요.</p>';
+  $('#noteRuleList').querySelectorAll('.x').forEach(b=>b.onclick=()=>{ delete S.noteRules[b.dataset.m]; save(); renderSettings(); });
+  foldList($('#noteRuleList'), 'noterule', 5);
 }
 $('#startDay').onchange = e => { S.startDay = +e.target.value; save(); renderAll(); };
 $('#addCat').onclick = ()=>{
@@ -2964,7 +2981,7 @@ function mergeSetup(d){
   });
   (d.inst||[]).forEach(p=>{ if(!S.inst.some(x=>x.merchant===p.merchant && x.total===p.total && x.bought===p.bought)){ S.inst.push(Object.assign({id:uid()}, p)); n.inst++; } });
   (d.pocketMatch||[]).forEach(r=>{ if(!S.pocketMatch.some(x=>x.match===r.match)) S.pocketMatch.push(r); });
-  Object.assign(S.pocketRules, d.pocketRules||{}); Object.assign(S.userPocket, d.userPocket||{}); Object.assign(S.rules, d.rules||{}); Object.assign(S.cardAccount, d.cardAccount||{});
+  Object.assign(S.pocketRules, d.pocketRules||{}); Object.assign(S.noteRules, d.noteRules||{}); Object.assign(S.userPocket, d.userPocket||{}); Object.assign(S.rules, d.rules||{}); Object.assign(S.cardAccount, d.cardAccount||{});
   (d.accounts||[]).forEach(a=>{ const x = S.accounts.find(y=>y.id===a.id); if(x) Object.assign(x, a); else S.accounts.push(a); });
   (d.selfNames||[]).forEach(x=>{ if(!S.selfNames.includes(x)) S.selfNames.push(x); });
   if(d.profile) S.profile = Object.assign({}, d.profile, S.profile);
