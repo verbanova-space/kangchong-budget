@@ -300,6 +300,11 @@ input[type=date]{min-width:0}
 .triplegend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-top:8px}
 .triplegend em{display:inline-block;width:11px;height:11px;border-radius:4px;margin-right:5px;vertical-align:-1px}
 .tripsub{margin-top:12px;padding-top:10px;border-top:2px dashed var(--line)}
+.fxcalc{margin-top:6px;background:var(--soft, rgba(0,0,0,.03));border-radius:10px;padding:8px 10px}
+.fxcalc .cl{display:flex;justify-content:space-between;align-items:center;padding:2px 0}
+.fxcalc .cl.eq{border-top:1px solid var(--line);margin-top:3px;padding-top:5px;font-weight:700}
+.fxin{width:84px;padding:3px 6px;margin:0 2px;font:inherit;text-align:right;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text)}
+.fxhead{display:flex;justify-content:space-between;font-weight:700;margin:8px 0 2px;color:var(--text)}
 .calc{display:grid;grid-template-columns:1fr auto;gap:6px 10px;font-size:14.5px;align-items:center}
 .calc .money{font-size:16px}
 .calc .eq{border-top:2px solid var(--line);padding-top:8px;margin-top:2px}
@@ -3455,7 +3460,7 @@ function renderGoals(){
       <div class="row between small" style="margin-top:6px"><span><b class="money" style="font-size:15px">${gWon(g,goalBal(g))}</b> <span class="dim">/ ${gWon(g,g.target)}</span>${goalShown(g)&&g.target>goalBal(g)?` <span class="dim">· ${won(g.target-goalBal(g))} 남음</span>`:''}</span><b style="color:var(--accent-deep)">${pct}%</b></div>`}
       ${g.bucket==='emer'&&g.stages?(()=>{ const st = emerStage(g); return `<div class="stages">${g.stages.map((v,i)=>`<span class="${i<st.i?'done':i===st.i?'now':''}">${i+1<g.stages.length?(i+1)+'단계':'최종'} ${Math.round(v/10000)}만</span>`).join('')}</div>`; })():''}
       ${g.bucket&&g.bucket!=='emer'&&bucketSpent(g)?`<div class="small dim" style="margin-top:4px">넣은 돈 ${won(g.saved||0)} − ${g.bucket==='sink'?'경조사·세금·차량·의료로':'임신·육아로'} 쓴 돈 ${won(bucketSpent(g))}</div>`:''}
-      ${g.subs&&g.subs.length?`<details class="small" style="margin-top:4px"><summary class="dim">${g.trip?'앞으로 쓸 돈 항목 보기':'무엇을 위한 돈인지 보기'}</summary>${g.subs.map(x=>`<div class="sub"><span>${esc(x.label)}</span><span class="money">${won(x.target)}</span></div>`).join('')}</details>`:''}
+      ${g.subs&&g.subs.length?`<details class="small" style="margin-top:4px"><summary class="dim">${g.trip?'앞으로 쓸 돈 항목 보기':'무엇을 위한 돈인지 보기'}</summary>${g.trip && g.subs.some(x=>x.eur) ? tripSubsHTML(g) : g.subs.map(x=>`<div class="sub"><span>${esc(x.label)}</span><span class="money">${won(x.target)}</span></div>`).join('')}</details>`:''}
       ${g.trip ? '' : `<div class="small dim" style="margin-top:2px">${esc((GOAL_CHEERS.find(c=>pct>=c[0])||GOAL_CHEERS[4])[1])}${goalShown(g)&&goalEta(g)?' · '+goalEta(g):''}</div>`}
       <div class="row" style="margin-top:8px"><button class="btn" style="flex:2;padding:9px" data-add="${g.id}">＋ 넣기</button><button class="btn ghost" style="flex:1;padding:9px" data-sub="${g.id}">꺼내기</button></div>
     </div>`;
@@ -3464,6 +3469,13 @@ function renderGoals(){
   box.querySelectorAll('[data-peek]').forEach(b=>b.onclick=()=>{ const id = b.dataset.peek; peeked.has(id) ? peeked.delete(id) : peeked.add(id); renderAll(); });
   box.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>openMove(b.dataset.add, 1));
   box.querySelectorAll('[data-sub]').forEach(b=>b.onclick=()=>openMove(b.dataset.sub, -1));
+  box.querySelectorAll('[data-fx]').forEach(inp=>inp.onchange=()=>{
+    const g = S.goals.find(x=>x.id===inp.dataset.g); if(!g || !g.trip) return;
+    const v = parseFloat(String(inp.value).replace(/[^\d.]/g,''));
+    if(!(v >= 0) || (inp.dataset.fx==='rate' && !v)){ renderGoals(); return; }
+    g.trip[inp.dataset.fx] = v; save(); renderAll();
+    toast(inp.dataset.fx==='rate' ? `💶 1유로 ${won(v)}으로 다시 계산했어요` : `💶 가진 유로 €${fmtEur(v)}로 다시 계산했어요`);
+  });
 }
 /* ✈️ 여행 경비: 총 예산 / 쓴 돈 / 앞으로 쓸 돈 / 준비한 돈
    - 쓴 돈 = '특별' 주머니에 기록한 지출 + '특별' 할부 총액 (트래블월렛 충전은 '준비한 돈'이라 뺌)
@@ -3498,11 +3510,47 @@ function tripCardHTML(g){
         <div class="bar" style="height:12px;margin-top:6px"><i style="width:${prep}%"></i></div>
         <div class="small dim" style="margin-top:4px">${need ? '더 준비할 돈 <b class="money" style="color:var(--text)">'+won(need)+'</b>' : '앞으로 쓸 돈을 다 준비했어요 🎉'}</div>
       </div>
+      ${tripFxHTML(g)}
       <details class="small" style="margin-top:6px"><summary class="dim">쓴 돈 ${t.items.length}건 보기</summary>
         ${t.items.map(x=>`<div class="sub"><span>${esc(x.label)}${x.date?` <span class="dim">${x.date.slice(5).replace('-','/')}</span>`:''}</span><span class="money">${won(x.amount)}</span></div>`).join('') || '<div class="dim">아직 없어요</div>'}
         ${t.fund ? `<div class="note" style="margin-top:6px">트래블월렛 충전 ${won(t.fund)}은 유로로 바꿔 둔 돈이라 "쓴 돈"에서 빼고 "준비한 돈"으로 봐요.</div>` : ''}
         <div class="note">여행에 쓴 돈은 내역에서 주머니를 <b>✈️ 특별</b>로 해 두면 여기에 자동으로 더해져요.</div>
       </details>
+    </div>`;
+}
+/* 💶 환전 계산: 항목에 eur(유로로 낼 돈)가 있으면 '유로로 낼 돈 − 가진 유로 = 더 바꿀 유로'
+   eur가 없는 항목은 원화로 내는 돈(카드·송금)이라 환전에서 빼요 */
+const fmtEur = v => (Math.round(v*100)/100).toLocaleString('ko-KR', {maximumFractionDigits:2});
+function tripFx(g){
+  const subs = g.subs || [], rate = (g.trip && g.trip.rate) || 1530;
+  const eurSubs = subs.filter(x=>x.eur), krwSubs = subs.filter(x=>!x.eur);
+  const need = eurSubs.reduce((a,x)=>a+x.eur,0), held = (g.trip && g.trip.eur) || 0;
+  const more = Math.max(0, need - held);
+  return {rate, eurSubs, krwSubs, need, held, more, moreKrw:Math.round(more*rate/10)*10,
+    krw:krwSubs.reduce((a,x)=>a+(x.target||0),0), depart:(g.trip && g.trip.depart) || ''};
+}
+function tripSubsHTML(g){
+  const f = tripFx(g);
+  const row = x => `<div class="sub"><span>${esc(x.label)}</span><span class="money">${x.eur?`<b style="color:var(--text)">€${fmtEur(x.eur)}</b> · `:''}${won(x.target)}</span></div>`;
+  return `<div class="fxhead">💶 유로로 낼 돈 <span class="money">€${fmtEur(f.need)}</span></div>${f.eurSubs.map(row).join('')}
+    <div class="fxhead">💳 원화로 낼 돈 (환전 안 해요) <span class="money">${won(f.krw)}</span></div>${f.krwSubs.map(row).join('')}`;
+}
+function tripFxHTML(g){
+  const f = tripFx(g); if(!f.need) return '';
+  if(f.depart && todayStr() > f.depart) return ''; // 여행 중·후엔 계획 계산이 안 맞아서 숨겨요
+  const md = f.depart ? `${+f.depart.slice(5,7)}/${+f.depart.slice(8,10)}` : '';
+  const third = Math.ceil(f.more/3);
+  return `<div class="tripsub fx">
+      <div class="small"><b>💶 환전 계산</b> <span class="dim">(트래블카드에 충전할 유로)</span></div>
+      <div class="fxcalc small">
+        <div class="cl"><span>유로로 낼 돈 <span class="dim">(항목 ${f.eurSubs.length}개)</span></span><b class="money">€${fmtEur(f.need)}</b></div>
+        <div class="cl"><span>− 지금 가진 유로</span><span>€<input class="fxin" data-fx="eur" data-g="${g.id}" inputmode="decimal" value="${fmtEur(f.held).replace(/,/g,'')}"></span></div>
+        <div class="cl eq"><span>= 더 바꿀 유로</span><b class="money" style="color:var(--accent-deep)">€${fmtEur(Math.ceil(f.more))}</b></div>
+        <div class="cl"><span class="dim">원화로 약</span><b class="money">${won(f.moreKrw)}</b></div>
+        <div class="cl"><span class="dim">1유로 =</span><span><input class="fxin" data-fx="rate" data-g="${g.id}" inputmode="numeric" value="${f.rate}">원</span></div>
+      </div>
+      ${f.more ? `<div class="small" style="margin-top:6px">${md?`<b>${md} 출발 전까지</b> `:''}€${fmtEur(Math.ceil(f.more))}를 충전하면 현지에서 따로 충전할 일이 없어요. 1월에 3번 나눠 충전하면 한 번에 약 <b>€${fmtEur(third)}</b> (${won(Math.round(third*f.rate/10)*10)})예요.</div>` : '<div class="small inc" style="margin-top:6px;font-weight:700">유로는 다 준비했어요 🎉</div>'}
+      <div class="note" style="margin-top:4px">트래블카드에 충전하면 "지금 가진 유로" 칸을 고치고, 충전한 원화는 ＋ 넣기로 "준비한 돈"에도 더해 주세요. 투어·열차처럼 원화로 내는 ${won(f.krw)}은 환전하지 않아요. 결제할 때 "원화(KRW)로 낼까요?"가 나오면 꼭 유로(EUR)를 고르세요.</div>
     </div>`;
 }
 let goalEdit = null;
@@ -3525,7 +3573,7 @@ $('#glSave').onclick = ()=>{
   if($('#glTrip').checked){
     const before = S.goals.find(x=>x.id===g.id);
     const estChanged = !before || !before.trip || before.target !== target; // 앞으로 쓸 돈 예상을 고치면 오늘부터 다시 계산
-    g.trip = {budget: toNum($('#glBudget').value), asOf: estChanged ? todayStr() : g.trip.asOf};
+    g.trip = Object.assign({}, g.trip, {budget: toNum($('#glBudget').value), asOf: estChanged ? todayStr() : g.trip.asOf}); // 환율·가진 유로·출발일은 그대로
   } else delete g.trip;
   putById(S.goals, g);
   save(); $('#goalSheet').classList.remove('on'); renderAll(); toast('🎯 목표를 저장했어요');
@@ -3914,7 +3962,38 @@ function migrate5(){
   if(n){ save(); renderAll(); toast(`💳 카드값 ${n}건을 카드사 앱 금액으로 맞췄어요`); }
   else { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
 }
-const migrateAll = () => { migrate(); return migrate3().catch(()=>{}).then(()=>{ migrate4(); migrate5(); }); };
+/* v6: 유럽여행 '앞으로 쓸 돈' 항목을 실론투어 견적서·여행 플래너에 맞춰 다시 나누고(합계 = 목표 4,230,000원),
+   유로로 낼 항목에 유로 금액을 붙여 환전 계산을 켜요. 항목을 직접 고쳤으면 항목은 그대로 두고 환전 정보만 더해요. */
+const TRIP_SUBS_V6 = [
+  {label:'입장권 (프라도·베르나베우)', eur:100, target:153000},
+  {label:'투어 현장 결제 (알함브라 가이드 €20 · 세고비아·톨레도 입장 €40)', eur:60, target:91800},
+  {label:'현지 식비 (2인 하루 €100 × 12일)', eur:1200, target:1836000},
+  {label:'현지 교통 (택시·지하철 · 마드리드 공항 택시 €33 포함)', eur:220, target:336600},
+  {label:'호텔 도시세 (체크인 때 따로 · 리스본·포르투·바르셀로나)', eur:65, target:99450},
+  {label:'기념품·선물', eur:196, target:299880},
+  {label:'현장비·여유', eur:187, target:286770},
+  {label:'열차 2구간 (2/1 리스본→포르투 · 2/5 세비야→그라나다 · 1/16쯤 실론투어에 원화)', target:317700},
+  {label:'투어 예약 (가우디·사그라다·구엘 · 세고비아·톨레도 · 프라도)', target:678800},
+  {label:'eSIM 2인 (여행자보험은 견적료에 들어 있어요)', target:30000},
+  {label:'귀국 후 인천→대구', target:100000},
+];
+function migrate6(){
+  if((S.migr||0) < 5 || S.migr >= 6) return;
+  const g = S.goals.find(g=>g.trip && !g.secret && /유럽/.test(g.name||''));
+  let msg = '';
+  if(g){
+    const old = (g.subs||[]).reduce((a,x)=>a+(x.target||0),0);
+    if(!g.subs || !g.subs.length || old === 3474200){ g.subs = TRIP_SUBS_V6.map(x=>Object.assign({}, x)); msg = '여행 항목을 유로·원화로 나눴어요'; }
+    if(!g.trip.rate) g.trip.rate = 1530;
+    if(g.trip.eur == null) g.trip.eur = 425.03; // 트래블월렛 €357.47 + KB 트래블러스 €67.56
+    if(!g.trip.depart) g.trip.depart = '2027-01-31';
+    msg = msg || '환전 계산을 켰어요';
+  }
+  S.migr = 6;
+  if(g){ save(); renderAll(); toast('✈️ ' + msg); }
+  else { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+}
+const migrateAll = () => { migrate(); return migrate3().catch(()=>{}).then(()=>{ migrate4(); migrate5(); migrate6(); }); };
 Sync.start().then(migrateAll, migrateAll); // 서버에서 최신 기록을 받은 뒤에 정리
 
 // 문자 앱에서 '공유'로 들어온 경우
