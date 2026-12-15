@@ -434,6 +434,7 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
     </div>
     <div class="amount-display empty" id="amountDisplay">0<span class="unit">원</span></div>
     <div class="keypad" id="keypad"></div>
+    <div class="chips tight" id="entryCards" style="margin-top:12px"></div>
 
     <div style="margin-top:14px"><div class="chips" id="catChips"></div></div>
     <div class="meta">
@@ -461,6 +462,7 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
   <div class="monthnav"><button id="prevM">‹</button><b id="monthLabel"></b><button id="nextM">›</button></div>
   <div class="seg" id="listSeg"><button data-v="cal">📅 달력</button><button data-v="list">📒 내역</button></div>
   <div class="chips tight" id="pocketFilter" style="margin:0 0 10px"></div>
+  <div class="chips tight" id="cardFilter" style="margin:-2px 0 10px"></div>
   <div id="calView">
     <div class="card calsum">
       <div><span>수입</span><b class="money cin" id="cInc"></b></div>
@@ -481,6 +483,7 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
       <div class="row between" style="margin-top:6px"><span class="dim">수입</span><span class="money inc" id="mInc"></span></div>
     </div>
     <div class="card" id="pocketTrend" style="display:none"></div>
+    <div class="card" id="cardBreakdown" style="display:none"></div>
     <div class="card" id="catBreakdown"></div>
     <div class="card" id="listBox"></div>
   </div>
@@ -658,6 +661,8 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
     <div class="chips" id="editCats" style="margin:6px 0 10px"></div>
     <label class="small dim">주머니</label>
     <div class="chips tight" id="editPockets" style="margin:6px 0 10px"></div>
+    <div id="editCardWrap"><label class="small dim">💳 카드</label>
+    <div class="chips tight" id="editCards" style="margin:6px 0 10px"></div></div>
     <p class="small dim" id="editInfo" style="margin:0 0 8px"></p>
     <label class="small dim">📝 자세한 메모 (어디서, 무엇을, 왜)</label>
     <textarea id="editNote" rows="2" placeholder="예: 엄마 병원 진료비 / 시장에서 김장 재료" style="margin:4px 0 8px"></textarea>
@@ -1307,7 +1312,7 @@ function celebrate(fromEl, count=5){
 }
 
 /* ================= 입력 ================= */
-let entry = {type:'expense', amount:'', cat:null};
+let entry = {type:'expense', amount:'', cat:null, card:(()=>{ try{ return localStorage.getItem('kkulkkul-entrycard') || ''; }catch(e){ return ''; } })()};
 function buildKeypad(){
   const kp = $('#keypad');
   kp.innerHTML = '';
@@ -1339,7 +1344,29 @@ function renderAmount(){
 function sortedCats(type){
   return S.cats.filter(c=>c.type===type).sort((a,b)=>(S.usage[b.id]||0)-(S.usage[a.id]||0));
 }
+/* 💳 직접 입력할 때 고르는 카드: 롯데·국민·신한 + 내역에 있는 다른 카드. 고른 카드는 다음에도 그대로 */
+function cardChoices(){
+  const ks = PAY_ORDER.concat(payGroupsIn(S.tx.filter(t=>t.card)).filter(k=>!PAY_ORDER.includes(k) && k!=='__bank' && k!=='__none'));
+  return ks.map(k=>({k, name: payLook(k).name, c: payLook(k).c}));
+}
+function cardChipsHTML(curGroup){
+  return [{k:'', name:'💵 현금·기타', c:'#EEE'}].concat(cardChoices())
+    .map(o=>`<button type="button" class="chip ${o.k===curGroup?'on':''}" style="--c:${o.c}" data-k="${esc(o.k)}">${esc(o.name)}</button>`).join('');
+}
+function renderEntryCards(){
+  const el = $('#entryCards');
+  if(entry.type!=='expense'){ el.style.display = 'none'; return; }
+  el.style.display = '';
+  const cur = entry.card ? payGroupOf({card:entry.card}) : '';
+  el.innerHTML = cardChipsHTML(cur);
+  el.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{
+    entry.card = b.dataset.k ? payLook(b.dataset.k).name : '';
+    try{ localStorage.setItem('kkulkkul-entrycard', entry.card); }catch(e){}
+    renderEntryCards();
+  });
+}
 function renderCatChips(){
+  renderEntryCards();
   const list = sortedCats(entry.type);
   if(!list.find(c=>c.id===entry.cat)) entry.cat = null;
   $('#catChips').innerHTML = list.map(c=>`<button class="chip ${c.id===entry.cat?'on':''}" style="--c:${catColor(c)}" data-id="${c.id}">${c.icon} ${esc(c.name)}</button>`).join('');
@@ -1364,7 +1391,7 @@ function saveEntry(){
   const amount = +entry.amount;
   if(!amount){ toast('금액을 입력하세요'); return; }
   if(!entry.cat){ toast('카테고리를 고르세요'); return; }
-  const tx = addTx({type:entry.type, amount, cat:entry.cat, memo:$('#memo').value.trim(), date:$('#date').value || todayStr()});
+  const tx = addTx(Object.assign({type:entry.type, amount, cat:entry.cat, memo:$('#memo').value.trim(), date:$('#date').value || todayStr()}, entry.type==='expense' && entry.card ? {card:entry.card} : {}));
   save();
   entry.amount=''; entry.cat=null; $('#memo').value=''; $('#date').value=todayStr();
   renderAmount(); renderAll();
@@ -1396,7 +1423,7 @@ function renderFavs(){
 }
 
 /* ================= 내역 ================= */
-let viewDate = new Date(), listPocket = 'all';
+let viewDate = new Date(), listPocket = 'all', listCard = 'all';
 let selMode = false, selected = new Set(), listedIds = [];
 function updateSel(){
   $('#selToggle').textContent = selMode ? '그만 고르기' : '☑️ 여러 개 고르기';
@@ -1426,6 +1453,31 @@ function renderPocketFilter(){
   el.innerHTML = [['all','전체','#EEE']].concat(POCKET_ORDER.map(k=>[k, POCKETS[k].icon+' '+POCKETS[k].name, POCKETS[k].c]))
     .map(([k,l,c])=>`<button class="chip ${listPocket===k?'on':''}" style="--c:${c}" data-k="${k}">${l}</button>`).join('');
   el.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{ listPocket = b.dataset.k; renderList(); });
+}
+/* 💳 카드별로 보기: 내역에 찍힌 카드 이름을 카드사로 묶어요 (롯데·국민·신한은 결제일 규칙과 같은 기준) */
+const PAY_LOOK = {'롯데':{name:'롯데카드', c:'#F9C9C9'}, 'KB':{name:'국민카드', c:'#FBE6A2'}, '신한':{name:'신한카드', c:'#C9DAF8'},
+  '__bank':{name:'🏦 통장', c:'#D8EEDF'}, '__none':{name:'✋ 직접 기록', c:'#EEE'}};
+const PAY_ORDER = ['롯데','KB','신한'];
+function payGroupOf(t){
+  if(t.card){ const k = cardKeyOf(t.card); if(k) return k; const w = String(t.card).trim().split(/[\s(]/)[0]; return w || '__none'; }
+  if(t.source==='bank' || t.account) return '__bank';
+  return '__none';
+}
+const payLook = k => PAY_LOOK[k] || {name: /카드$/.test(k) ? k : k+'카드', c:'#E6DDF4'};
+function payGroupsIn(txs){ // 있는 카드만, 롯데·국민·신한 → 다른 카드 → 통장 → 직접 기록 순서
+  const ks = [...new Set(txs.map(payGroupOf))];
+  const rank = k => PAY_ORDER.includes(k) ? PAY_ORDER.indexOf(k) : k==='__bank' ? 90 : k==='__none' ? 91 : 50;
+  return ks.sort((a,b)=>rank(a)-rank(b) || a.localeCompare(b));
+}
+function renderCardFilter(){
+  const el = $('#cardFilter');
+  const groups = payGroupsIn(allTx().filter(t=>t.type==='expense'));
+  if(!groups.some(k=>k!=='__none' && k!=='__bank')){ el.innerHTML = ''; el.style.display = 'none'; listCard = 'all'; return; } // 카드 내역이 하나도 없으면 숨김
+  el.style.display = '';
+  if(listCard!=='all' && !groups.includes(listCard)) listCard = 'all';
+  el.innerHTML = [['all','💳 모든 카드','#EEE']].concat(groups.map(k=>[k, payLook(k).name, payLook(k).c]))
+    .map(([k,l,c])=>`<button class="chip ${listCard===k?'on':''}" style="--c:${c}" data-k="${esc(k)}">${esc(l)}</button>`).join('');
+  el.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{ listCard = b.dataset.k; renderList(); });
 }
 /* 내역 한 줄 (내역 목록·달력에서 같이 씀) */
 function txItemHTML(t, withSel){
@@ -1499,8 +1551,8 @@ function renderList(){
   renderFixBox();
   const p = periodOf(viewDate);
   $('#monthLabel').textContent = p.label;
-  renderPocketFilter();
-  const txs = allTx().filter(t=>inPeriod(t,p) && (listPocket==='all' || pocketOf(t)===listPocket)).sort((a,b)=> b.date.localeCompare(a.date) || (b.time||'').localeCompare(a.time||'') || b.created-a.created);
+  renderPocketFilter(); renderCardFilter();
+  const txs = allTx().filter(t=>inPeriod(t,p) && (listPocket==='all' || pocketOf(t)===listPocket) && (listCard==='all' || payGroupOf(t)===listCard)).sort((a,b)=> b.date.localeCompare(a.date) || (b.time||'').localeCompare(a.time||'') || b.created-a.created);
   const exp = txs.filter(t=>t.type==='expense').reduce((a,t)=>a+t.amount,0);
   const inc = txs.filter(t=>t.type==='income').reduce((a,t)=>a+t.amount,0);
   $('#mExp').textContent = won(exp); $('#mInc').textContent = won(inc);
@@ -1523,12 +1575,28 @@ function renderList(){
   const foodKind = t => { const n = t.merchant||t.memo||''; return TIP_GROUPS[0].re.test(n) ? 'deliv' : GROC.test(n) ? 'home' : 'out'; };
   const foodSub = {deliv:0, out:0, home:0}; let foodTot = 0;
   txs.filter(t=>t.type==='expense' && t.cat==='food').forEach(t=>{ foodSub[foodKind(t)] += t.amount; foodTot += t.amount; });
+  // 카드별 지출 (모든 카드를 볼 때만): 줄을 누르면 그 카드만 봐요
+  const cb = $('#cardBreakdown');
+  const byPay = {};
+  txs.filter(t=>t.type==='expense').forEach(t=>{ const k = payGroupOf(t); (byPay[k] = byPay[k] || {sum:0, n:0}).sum += t.amount; byPay[k].n++; });
+  const pays = payGroupsIn(txs.filter(t=>t.type==='expense'));
+  if(listCard==='all' && $('#cardFilter').style.display!=='none' && pays.length){
+    const pmax = Math.max(1, ...pays.map(k=>byPay[k].sum));
+    cb.style.display = '';
+    cb.innerHTML = `<h2>💳 카드별 지출</h2>` + pays.map(k=>`
+      <button class="catrow payrow" data-k="${esc(k)}" style="width:100%;background:none;border:0;color:inherit;text-align:left"><span style="width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(payLook(k).name)}</span>
+      <div class="bar" style="--c:${payLook(k).c}"><i style="width:${byPay[k].sum/pmax*100}%"></i></div>
+      <span class="money" style="width:96px;text-align:right">${won(byPay[k].sum)}</span></button>`).join('')
+      + `<div class="dim" style="font-size:11.5px">할부는 그달에 나가는 몫으로 셈해요. 줄을 누르면 그 카드 내역만 봐요.</div>`;
+    cb.querySelectorAll('.payrow').forEach(b=>b.onclick=()=>{ listCard = b.dataset.k; renderList(); window.scrollTo({top:0, behavior:'smooth'}); });
+  } else cb.style.display = 'none';
+
   // 카테고리별
   const byCat = {};
   txs.filter(t=>t.type==='expense').forEach(t=>byCat[t.cat]=(byCat[t.cat]||0)+t.amount);
   const cats = Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
   const max = cats.length ? cats[0][1] : 1;
-  $('#catBreakdown').innerHTML = `<h2>${listPocket==='all'?'카테고리별 지출':POCKETS[listPocket].icon+' '+POCKETS[listPocket].name+' · 분야별'}</h2>` + (cats.length ? cats.map(([id,v])=>`
+  $('#catBreakdown').innerHTML = `<h2>${listCard!=='all'?'💳 '+esc(payLook(listCard).name)+(listPocket==='all'?'':' · '+POCKETS[listPocket].icon+' '+POCKETS[listPocket].name)+' · 분야별':listPocket==='all'?'카테고리별 지출':POCKETS[listPocket].icon+' '+POCKETS[listPocket].name+' · 분야별'}</h2>` + (cats.length ? cats.map(([id,v])=>`
     <div class="catrow"><span style="width:96px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${cat(id).icon} ${esc(cat(id).name)}</span>
     <div class="bar" style="--c:${catColor(id)}"><i style="width:${v/max*100}%"></i></div>
     <span class="money" style="width:96px;text-align:right">${won(v)}</span></div>${id==='food' && foodTot ? `<div class="foodsub">${[['deliv','🛵 배달'],['out','🍽️ 외식'],['home','🛒 식비 (집에서 먹는 것)']].filter(([k])=>foodSub[k]).map(([k,l])=>`<div><span>${l} <span class="dim">${Math.round(foodSub[k]/foodTot*100)}%</span></span><span class="money">${won(foodSub[k])}</span></div>`).join('')}<div class="dim" style="font-size:11.5px;display:block">가게 이름으로 나눠요: 배달앱 → 배달, 마트·정육점·반찬가게 등 → 집에서 먹는 것, 나머지 → 외식</div></div>` : ''}`).join('') : '<div class="empty-msg"><b>🌱</b>아직 지출이 없어요</div>');
@@ -1577,6 +1645,15 @@ function renderEditType(){
   $('#editCats').innerHTML = list.map(c=>`<button class="chip ${c.id===editing.cat?'on':''}" style="--c:${catColor(c)}" data-id="${c.id}">${c.icon} ${esc(c.name)}</button>`).join('');
   $('#editCats').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{ editing.cat=b.dataset.id; renderEditType(); });
   pocketChips($('#editPockets'), editing.pocket, k=>{ editing.pocket = k; renderEditType(); });
+  $('#editCardWrap').style.display = editing.type==='expense' ? '' : 'none';
+  const cg = editing.card ? payGroupOf({card:editing.card}) : '';
+  $('#editCards').innerHTML = cardChipsHTML(cg);
+  $('#editCards').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{
+    const k = b.dataset.k;
+    if(!k) editing.card = '';
+    else if(!(editing.card && payGroupOf({card:editing.card})===k)) editing.card = payLook(k).name; // 같은 카드면 원래 이름(끝자리 등) 그대로
+    renderEditType();
+  });
 }
 $('#editType').querySelectorAll('button').forEach(b=>b.onclick=()=>{
   editing.type = b.dataset.type;
@@ -1591,7 +1668,8 @@ $('#editSave').onclick = ()=>{
   const memo = $('#editMemo').value.trim();
   const pocketChanged = editing.pocket !== pocketOf(S.tx[i]);
   S.tx[i] = Object.assign(S.tx[i], {type:editing.type, amount, cat:editing.cat, memo, date:$('#editDate').value||S.tx[i].date, pocket: editing.pocket==='home' ? undefined : editing.pocket,
-    note: $('#editNote').value.trim() || undefined, photos: editing.photos.length ? editing.photos.slice() : undefined});
+    note: $('#editNote').value.trim() || undefined, photos: editing.photos.length ? editing.photos.slice() : undefined,
+    card: editing.type==='expense' ? (editing.card || undefined) : S.tx[i].card});
   if(S.tx[i].merchant) S.rules[S.tx[i].merchant] = editing.cat; // 카드 내역이면 분류 학습
   const t0 = S.tx[i];
   if(pocketChanged && t0.merchant && !(t0.user && S.userPocket[t0.user])){ // 같은 가게를 다음에도 같은 주머니로 할지 물어보기
