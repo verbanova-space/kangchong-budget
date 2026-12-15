@@ -2621,7 +2621,7 @@ function bucketSpent(g){
   });
   return s;
 }
-const goalBal = g => (g.saved||0) - bucketSpent(g);
+const goalBal = g => (g.saved||0) - bucketSpent(g) + (g.trip ? tripCharges(g).krw : 0); // 여행: 트래블카드 충전은 자동으로 '준비한 돈'
 function emerStage(g){
   const st = g.stages || [g.target]; const bal = goalBal(g);
   const i = st.findIndex(v=>bal < v);
@@ -3473,7 +3473,9 @@ function renderGoals(){
     const g = S.goals.find(x=>x.id===inp.dataset.g); if(!g || !g.trip) return;
     const v = parseFloat(String(inp.value).replace(/[^\d.]/g,''));
     if(!(v >= 0) || (inp.dataset.fx==='rate' && !v)){ renderGoals(); return; }
-    g.trip[inp.dataset.fx] = v; save(); renderAll();
+    if(inp.dataset.fx==='eur'){ g.trip.eur = v; g.trip.eurAt = Date.now(); } // 지금까지 기록한 충전은 이 금액에 들어 있다고 봐요
+    else g.trip.rate = v;
+    save(); renderAll();
     toast(inp.dataset.fx==='rate' ? `💶 1유로 ${won(v)}으로 다시 계산했어요` : `💶 가진 유로 €${fmtEur(v)}로 다시 계산했어요`);
   });
 }
@@ -3481,6 +3483,16 @@ function renderGoals(){
    - 쓴 돈 = '특별' 주머니에 기록한 지출 + '특별' 할부 총액 (트래블월렛 충전은 '준비한 돈'이라 뺌)
    - 앞으로 쓸 돈 = 내가 잡은 예상(목표 금액) − 예상한 날 이후 '특별'로 쓴 돈 */
 const TRIP_FUND = /트래블월렛|트래블페이|트래블로그|환전/;
+/* 트래블카드 충전 자동 반영: fundFrom 다음 날부터 기록한 충전(✈️ 특별 지출 또는 이체)을
+   '준비한 돈'에 원화로, '가진 유로'에 환율로 어림해 더해요. 가진 유로를 직접 고치면 그 뒤에 기록한 충전만 더해요. */
+function tripCharges(g){
+  const tr = g.trip || {}; if(!tr.fundFrom) return {krw:0, list:[], eurKrw:0};
+  const list = S.tx.filter(t=>t.date > tr.fundFrom && t.amount > 0
+    && (t.type==='transfer' || (t.type==='expense' && pocketOf(t)==='special'))
+    && TRIP_FUND.test((t.merchant||'')+' '+(t.memo||'')));
+  const afterEur = list.filter(t=>!tr.eurAt || (t.created||0) > tr.eurAt);
+  return {krw:list.reduce((a,t)=>a+t.amount,0), list, eurKrw:afterEur.reduce((a,t)=>a+t.amount,0), eurN:afterEur.length};
+}
 function tripSpend(g){
   const asOf = (g.trip && g.trip.asOf) || '';
   const tx = S.tx.filter(t=>t.type==='expense' && pocketOf(t)==='special');
@@ -3513,7 +3525,7 @@ function tripCardHTML(g){
       ${tripFxHTML(g)}
       <details class="small" style="margin-top:6px"><summary class="dim">쓴 돈 ${t.items.length}건 보기</summary>
         ${t.items.map(x=>`<div class="sub"><span>${esc(x.label)}${x.date?` <span class="dim">${x.date.slice(5).replace('-','/')}</span>`:''}</span><span class="money">${won(x.amount)}</span></div>`).join('') || '<div class="dim">아직 없어요</div>'}
-        ${t.fund ? `<div class="note" style="margin-top:6px">트래블월렛 충전 ${won(t.fund)}은 유로로 바꿔 둔 돈이라 "쓴 돈"에서 빼고 "준비한 돈"으로 봐요.</div>` : ''}
+        ${t.fund || tripCharges(g).krw ? `<div class="note" style="margin-top:6px">트래블월렛 충전은 유로로 바꿔 둔 돈이라 "쓴 돈"에서 빼고 "준비한 돈"으로 봐요.${tripCharges(g).krw?` 새로 기록한 충전 ${tripCharges(g).list.length}건 ${won(tripCharges(g).krw)}이 준비한 돈에 자동으로 들어갔어요.`:''}</div>` : ''}
         <div class="note">여행에 쓴 돈은 내역에서 주머니를 <b>✈️ 특별</b>로 해 두면 여기에 자동으로 더해져요.</div>
       </details>
     </div>`;
@@ -3524,9 +3536,10 @@ const fmtEur = v => (Math.round(v*100)/100).toLocaleString('ko-KR', {maximumFrac
 function tripFx(g){
   const subs = g.subs || [], rate = (g.trip && g.trip.rate) || 1530;
   const eurSubs = subs.filter(x=>x.eur), krwSubs = subs.filter(x=>!x.eur);
-  const need = eurSubs.reduce((a,x)=>a+x.eur,0), held = (g.trip && g.trip.eur) || 0;
+  const ch = tripCharges(g), autoEur = ch.eurKrw / rate;
+  const need = eurSubs.reduce((a,x)=>a+x.eur,0), held = ((g.trip && g.trip.eur) || 0) + autoEur;
   const more = Math.max(0, need - held);
-  return {rate, eurSubs, krwSubs, need, held, more, moreKrw:Math.round(more*rate/10)*10,
+  return {rate, eurSubs, krwSubs, need, held, more, autoEur, autoN:ch.eurN||0, moreKrw:Math.round(more*rate/10)*10,
     krw:krwSubs.reduce((a,x)=>a+(x.target||0),0), depart:(g.trip && g.trip.depart) || ''};
 }
 function tripSubsHTML(g){
@@ -3544,13 +3557,13 @@ function tripFxHTML(g){
       <div class="small"><b>💶 환전 계산</b> <span class="dim">(트래블카드에 충전할 유로)</span></div>
       <div class="fxcalc small">
         <div class="cl"><span>유로로 낼 돈 <span class="dim">(항목 ${f.eurSubs.length}개)</span></span><b class="money">€${fmtEur(f.need)}</b></div>
-        <div class="cl"><span>− 지금 가진 유로</span><span>€<input class="fxin" data-fx="eur" data-g="${g.id}" inputmode="decimal" value="${fmtEur(f.held).replace(/,/g,'')}"></span></div>
+        <div class="cl"><span>− 지금 가진 유로${f.autoN?`<br><span class="dim" style="font-size:11px">충전 ${f.autoN}건 약 €${fmtEur(Math.round(f.autoEur))} 자동 포함</span>`:''}</span><span>€<input class="fxin" data-fx="eur" data-g="${g.id}" inputmode="decimal" value="${fmtEur(f.held).replace(/,/g,'')}"></span></div>
         <div class="cl eq"><span>= 더 바꿀 유로</span><b class="money" style="color:var(--accent-deep)">€${fmtEur(Math.ceil(f.more))}</b></div>
         <div class="cl"><span class="dim">원화로 약</span><b class="money">${won(f.moreKrw)}</b></div>
         <div class="cl"><span class="dim">1유로 =</span><span><input class="fxin" data-fx="rate" data-g="${g.id}" inputmode="numeric" value="${f.rate}">원</span></div>
       </div>
       ${f.more ? `<div class="small" style="margin-top:6px">${md?`<b>${md} 출발 전까지</b> `:''}€${fmtEur(Math.ceil(f.more))}를 충전하면 현지에서 따로 충전할 일이 없어요. 1월에 3번 나눠 충전하면 한 번에 약 <b>€${fmtEur(third)}</b> (${won(Math.round(third*f.rate/10)*10)})예요.</div>` : '<div class="small inc" style="margin-top:6px;font-weight:700">유로는 다 준비했어요 🎉</div>'}
-      <div class="note" style="margin-top:4px">트래블카드에 충전하면 "지금 가진 유로" 칸을 고치고, 충전한 원화는 ＋ 넣기로 "준비한 돈"에도 더해 주세요. 투어·열차처럼 원화로 내는 ${won(f.krw)}은 환전하지 않아요. 결제할 때 "원화(KRW)로 낼까요?"가 나오면 꼭 유로(EUR)를 고르세요.</div>
+      <div class="note" style="margin-top:4px">트래블월렛 충전을 내역에 기록하면(✈️ 특별 또는 이체) "준비한 돈"과 "가진 유로"에 저절로 더해져요. 유로는 위 환율로 어림하니, 앱에 찍힌 실제 잔액과 다르면 칸을 고쳐 주세요. 투어·열차처럼 원화로 내는 ${won(f.krw)}은 환전하지 않아요. 결제할 때 "원화(KRW)로 낼까요?"가 나오면 꼭 유로(EUR)를 고르세요.</div>
     </div>`;
 }
 let goalEdit = null;
@@ -3573,7 +3586,7 @@ $('#glSave').onclick = ()=>{
   if($('#glTrip').checked){
     const before = S.goals.find(x=>x.id===g.id);
     const estChanged = !before || !before.trip || before.target !== target; // 앞으로 쓸 돈 예상을 고치면 오늘부터 다시 계산
-    g.trip = Object.assign({}, g.trip, {budget: toNum($('#glBudget').value), asOf: estChanged ? todayStr() : g.trip.asOf}); // 환율·가진 유로·출발일은 그대로
+    g.trip = Object.assign({fundFrom: todayStr()}, g.trip, {budget: toNum($('#glBudget').value), asOf: estChanged ? todayStr() : g.trip.asOf}); // 환율·가진 유로·출발일은 그대로
   } else delete g.trip;
   putById(S.goals, g);
   save(); $('#goalSheet').classList.remove('on'); renderAll(); toast('🎯 목표를 저장했어요');
@@ -3993,7 +4006,16 @@ function migrate6(){
   if(g){ save(); renderAll(); toast('✈️ ' + msg); }
   else { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
 }
-const migrateAll = () => { migrate(); return migrate3().catch(()=>{}).then(()=>{ migrate4(); migrate5(); migrate6(); }); };
+// v7: 트래블카드 충전 자동 반영 시작. 12/15까지 충전한 돈은 이미 '모은 돈'(650,296원)에 들어 있어서 12/16부터 세요
+function migrate7(){
+  if((S.migr||0) < 6 || S.migr >= 7) return;
+  let n = 0;
+  S.goals.filter(g=>g.trip && !g.trip.fundFrom).forEach(g=>{ g.trip.fundFrom = /유럽/.test(g.name||'') ? '2026-12-15' : todayStr(); n++; });
+  S.migr = 7;
+  if(n){ save(); renderAll(); }
+  else { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+}
+const migrateAll = () => { migrate(); return migrate3().catch(()=>{}).then(()=>{ migrate4(); migrate5(); migrate6(); migrate7(); }); };
 Sync.start().then(migrateAll, migrateAll); // 서버에서 최신 기록을 받은 뒤에 정리
 
 // 문자 앱에서 '공유'로 들어온 경우
