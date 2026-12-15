@@ -2346,7 +2346,7 @@ function pocketChips(el, cur, onPick){
 const CARD_RULES = [
   {key:'롯데', re:/롯데/, pay:14, cutoff:31},          // 전월 1일~말일 → 다음 달 14일
   {key:'신한', re:/신한/, pay:18, cutoff:31},          // 전월 1일~말일 → 다음 달 18일
-  {key:'KB',   re:/KB|국민/, pay:20, cutoff:2},        // 전월 3일~당월 2일 → 20일
+  {key:'KB',   re:/KB|국민/, pay:20, cutoff:6},        // 전월 7일~당월 6일 → 20일 (KB 앱 '신용공여기간' 2026.11.07~12.06 → 12/20 결제 기준)
 ];
 const cardRule = card => CARD_RULES.find(r=>r.re.test(card||''));
 const billOf = (key, due) => (S.bills||[]).find(b=>b.card===key && b.due===due);
@@ -2363,6 +2363,16 @@ function estimateDue(card, date){
   const d = +date.slice(8,10);
   const base = (r.cutoff>=28 || d>r.cutoff) ? addMonths(date.slice(0,8)+'01', 1) : date.slice(0,8)+'01';
   return base.slice(0,8) + pad(r.pay);
+}
+// 카드값은 결제일이 주말·공휴일이면 그다음 영업일에 빠져나가요 (고정지출 이체와 반대 방향)
+function bizAfter(d){ let x = d; for(let g=0; g<10 && isOff(x); g++) x = ymd(new Date(Date.parse(x+'T00:00') + 86400000)); return x; }
+// 이 결제일에 나가는 카드값이 어느 기간 사용분인지 (예: 11/7~12/6)
+function usagePeriod(key, due){
+  const r = CARD_RULES.find(x=>x.key===key); if(!r || !due) return '';
+  const y = +due.slice(0,4), m = +due.slice(5,7) - 1;
+  const end = r.cutoff>=28 ? new Date(y, m, 0) : new Date(y, m, r.cutoff);
+  const start = r.cutoff>=28 ? new Date(y, m-1, 1) : new Date(y, m-1, r.cutoff+1);
+  return `${start.getMonth()+1}/${start.getDate()}~${end.getMonth()+1}/${end.getDate()}`;
 }
 function dueOf(t){ return t.inst ? t.date : (t.due || estimateDue(t.card, t.date)); }
 
@@ -2448,14 +2458,14 @@ function acctItems(a, from, to){ // 이 통장에서 from~to 사이에 나갈 �
   allTx().filter(t=>t.type==='expense' && t.card).forEach(t=>{
     const key = cardKeyOf(t.card); if(!key || S.cardAccount[key]!==a.id) return;
     const due = dueOf(t); if(!due || due<from || due>to) return;
-    const g = groups[key+due] = groups[key+due] || {kind:'card', date:due, name:key+'카드', amount:0, personal:0, inst:0};
+    const g = groups[key+due] = groups[key+due] || {kind:'card', date:due, name:key+'카드', amount:0, personal:0, inst:0, key};
     g.amount += t.amount; if(t.inst) g.inst += t.amount; if(pocketOf(t)==='hubby') g.personal += t.amount;
   });
   (S.bills||[]).filter(b=>S.cardAccount[b.card]===a.id && b.due>=from && b.due<=to).forEach(b=>{
-    const g = groups[b.card+b.due] = groups[b.card+b.due] || {kind:'card', date:b.due, name:b.card+'카드', amount:0, personal:0, inst:0};
+    const g = groups[b.card+b.due] = groups[b.card+b.due] || {kind:'card', date:b.due, name:b.card+'카드', amount:0, personal:0, inst:0, key:b.card};
     g.amount = b.amount; g.override = true;
   });
-  Object.values(groups).forEach(g=>items.push(g));
+  Object.values(groups).forEach(g=>{ g.period = usagePeriod(g.key, g.date); const real = bizAfter(g.date); if(real!==g.date){ g.due0 = g.date; g.date = real; } items.push(g); });
   S.fixed.filter(f=>f.account===a.id && f.amount).forEach(f=>{
     for(let k=0;k<3;k++){
       const date = addMonths(from.slice(0,8)+pad(f.day||1), k);
@@ -2706,7 +2716,7 @@ function renderAccounts(){
       ${ap.before.length?`<div class="small" style="background:var(--accent-soft);border-radius:12px;padding:8px 10px;margin:8px 0">⏰ <b>${ap.perItem?'📤 보낼 것':a.owner==='hubby'&&a.salary?'다음 월급날 전에 나갈 것 (지난 월급으로 내요)':'월급날 전에 먼저 챙길 것'}</b>${ap.before.map(i=>`<div class="row between" style="padding:2px 0"><span>${dLabel(i.date)} ${esc(i.name)}${i.ready&&i.ready!==i.date?` <span class="dim">→ ${dLabel(i.ready)}까지</span>`:''}${i.exact?' <span class="dim">(꼭 이날)</span>':''}</span><span class="money">${won(i.amount-(i.personal||0))}</span></div>`).join('')}</div>`:''}
       <div style="margin:6px 0 8px;font-size:15px">${head}</div>
       ${ap.salary?`<div class="row between small" style="padding:3px 0;color:var(--green)"><span>${mdLabel(ap.start)} 월급 들어옴</span><span class="money">+${won(ap.salary)}</span></div>`:''}
-      ${ap.items.length ? ap.items.map(i=>`<div class="row between small airow" style="padding:3px 0"><span>${dLabel(i.date)} ${esc(i.name)}${i.ready&&i.ready!==i.date?` <span class="dim">(주말·휴일이라 ${dLabel(i.ready)}까지)</span>`:''}${i.override?' <span class="dim">(카드사 금액으로 직접 입력)</span>':i.kind==='card'&&i.inst&&i.inst===i.amount?' <span class="dim">(아직 할부만 · 카드값 달력에서 금액을 넣을 수 있어요)</span>':i.inst?` <span class="dim">(할부 ${won(i.inst)} 포함)</span>`:''}${i.personal?` <span class="dim">(남편 개인 ${won(i.personal)} 제외)</span>`:''}</span><span class="money">${won(i.amount-(i.personal||0))}</span></div>`).join('') : '<div class="small dim">이 기간에 나갈 돈이 없어요</div>'}
+      ${ap.items.length ? ap.items.map(i=>`<div class="row between small airow" style="padding:3px 0"><span>${dLabel(i.date)} ${esc(i.name)}${i.ready&&i.ready!==i.date?` <span class="dim">(주말·휴일이라 ${dLabel(i.ready)}까지)</span>`:''}${i.kind==='card'&&i.due0?` <span class="dim">(결제일 ${mdLabel(i.due0)}이 휴일이라 이날 나가요)</span>`:''}${i.kind==='card'&&i.period?` <span class="dim">(${i.period} 사용분)</span>`:''}${i.override?' <span class="dim">(카드사 금액으로 직접 입력)</span>':i.kind==='card'&&i.inst&&i.inst===i.amount?' <span class="dim">(아직 할부만 · 카드값 달력에서 금액을 넣을 수 있어요)</span>':i.inst?` <span class="dim">(할부 ${won(i.inst)} 포함)</span>`:''}${i.personal?` <span class="dim">(남편 개인 ${won(i.personal)} 제외)</span>`:''}</span><span class="money">${won(i.amount-(i.personal||0))}</span></div>`).join('') : '<div class="small dim">이 기간에 나갈 돈이 없어요</div>'}
     </div>`;
   }).join('') + '<p class="small dim" style="margin:0">카드값은 지금까지 넣은 내역으로 계산해요. 내역을 더 넣으면 정확해져요. 날짜가 다가오면 첫 화면에서 알려드려요.</p>';
   box.querySelectorAll('.filebox').forEach((fb,n)=>foldList(fb, 'acct'+n, 3, ':scope > .airow'));
