@@ -4034,7 +4034,38 @@ function migrate7(){
   if(n){ save(); renderAll(); }
   else { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
 }
-const migrateAll = () => { migrate(); return migrate3().catch(()=>{}).then(()=>{ migrate4(); migrate5(); migrate6(); migrate7(); }); };
+// v8: 롯데카드 12월 이용내역(12/1~12/12, 사용자가 보낸 카드사 파일). 버스 61,500원은 이미 넣은 것과 같아서 빼요.
+// 넣기 전에 카드 내역 불러오기와 같은 방법으로 겹침을 확인하고, 이미 있거나 비슷한 건 넣지 않아요. (카드번호·승인번호는 넣지 않음)
+const LOTTE_1216 = [
+  ['2026-12-12','13:48',9000,'학짬뽕','중식'],
+  ['2026-12-12','11:54',8500,'나이스마트','슈퍼마켓'],
+  ['2026-12-12','11:43',14500,'버거킹 영대병원역점','패스트푸드점'],
+  ['2026-12-12','11:29',45500,'(주)우아한형제들_배민페이(알뜰배달_배민클럽)','PG(온라인)'],
+  ['2026-12-12','11:26',39800,'(주)우아한형제들_배민페이(알뜰배달_배민클럽)','PG(온라인)'],
+  ['2026-12-11','22:33',53800,'(주)이마트 만촌점','할인점'],
+  ['2026-12-11','14:12',57930,'KT통신요금 자동납부','통신비(시청료)'],
+  ['2026-12-10','13:04',32900,'LG전자 구독료','대여전문업(도서/웨딩/의상)'],
+  ['2026-12-08','18:57',18900,'일곱가지분식','기타일반음식'],
+  ['2026-12-04','17:33',2800,'지에스(GS)25 대구삼덕점','편의점'],
+  ['2026-12-02','18:51',14600,'온담축산','청과물/정육점'],
+  ['2026-12-01','09:31',4990,'배민클럽_우아한형제들_배민페이(배민클럽)','PG(온라인)'],
+];
+function migrate8(){
+  if((S.migr||0) < 7 || S.migr >= 8) return;
+  const card = (S.tx.find(t=>cardKeyOf(t.card)==='롯데' && t.card) || {}).card || '롯데 로카365';
+  let add = 0, skip = 0;
+  LOTTE_1216.forEach(([date,time,amount,merchant,industry])=>{
+    const it = {date, time, amount, merchant, industry, card, ref:'', user:''};
+    if(findDup(it)){ skip++; return; }
+    const c = guessCat(merchant, industry);
+    addTx({type:'expense', amount, cat:c, memo:merchant, merchant, date, time, card, source:'excel'});
+    add++;
+  });
+  S.migr = 8;
+  if(add){ save(); renderAll(); toast(`💳 롯데카드 12월 내역 ${add}건을 넣었어요${skip?` (이미 있는 ${skip}건은 뺐어요)`:''}`); }
+  else { save(); toast('💳 롯데카드 12월 내역은 이미 다 들어 있어요'); }
+}
+const migrateAll = () => { migrate(); return migrate3().catch(()=>{}).then(()=>{ migrate4(); migrate5(); migrate6(); migrate7(); migrate8(); }); };
 Sync.start().then(migrateAll, migrateAll); // 서버에서 최신 기록을 받은 뒤에 정리
 
 // 문자 앱에서 '공유'로 들어온 경우
