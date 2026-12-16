@@ -2004,6 +2004,15 @@ async function readSheetRows(file){
     if(text.includes('�')) text = new TextDecoder('euc-kr').decode(buf); // 한글 CSV
     wb = XLSX.read(text, {type:'string'});
   } else {
+    // 롯데카드 등: 확장자는 .xls지만 실제로는 표가 여러 개 든 웹페이지(HTML). 엑셀 도구는 첫 표만 읽어서 모든 표를 직접 읽어요
+    const head = new TextDecoder('utf-8').decode(buf.slice(0, 2048));
+    if(/<\s*(html|table|meta)/i.test(head)){
+      let text = new TextDecoder('utf-8').decode(buf);
+      if(text.includes('\uFFFD') || /charset\s*=\s*["']?(euc-kr|ks_c_5601)/i.test(head)) text = new TextDecoder('euc-kr').decode(buf);
+      const doc = new DOMParser().parseFromString(text, 'text/html');
+      const rows = [...doc.querySelectorAll('tr')].map(tr=>[...tr.cells].map(td=>td.textContent.replace(/\s+/g,' ').trim()));
+      if(rows.some(r=>r.length)) return rows;
+    }
     wb = XLSX.read(buf, {type:'array'});
   }
   const ws = wb.Sheets[wb.SheetNames[0]];
@@ -2032,6 +2041,7 @@ function fileRowsToItems(f){
     return out;
   }
   if(m.date==null || m.amount==null) return out;
+  const hdr = (f.rows[f.headerRow]||[]).map(h=>String(h).replace(/\s+/g,''));
   for(let r=f.headerRow+1; r<f.rows.length; r++){
     const row = f.rows[r];
     const date = parseDateCell(row[m.date]);
@@ -2040,7 +2050,12 @@ function fileRowsToItems(f){
     let time = m.time!=null ? parseTimeCell(row[m.time]) : '';
     if(!time) time = parseTimeCell(row[m.date]);
     const status = m.status!=null ? String(row[m.status]) : '';
-    const cancel = amount < 0 || /취소|거절|실패/.test(status);
+    let cancel = amount < 0 || /취소|거절|실패/.test(status);
+    if(!cancel && /^Y$/i.test(status.trim()) && /취소/.test(hdr[m.status]||'')){ // 롯데: '취소여부' 칸이 Y면 취소된 결제
+      const ci = hdr.findIndex(h=>/^취소금액/.test(h)), ca = ci>=0 ? Math.abs(parseAmountCell(row[ci])||0) : 0;
+      if(ca && ca < Math.abs(amount)) amount = Math.abs(amount) - ca; // 부분 취소: 남은 금액만
+      else cancel = true;
+    }
     const merchant = m.merchant!=null ? String(row[m.merchant]).replace(/\s+/g,' ').trim() : '';
     const card = m.card!=null ? String(row[m.card]).trim() : '';
     const user = m.user!=null ? String(row[m.user]).trim() : '';
@@ -2059,8 +2074,10 @@ function findDup(it){
   if(it.bank && it.dir==='in') return S.tx.some(t=>(t.type==='income'||t.type==='transfer') && t.amount===it.amount && t.date===it.date) ? 'same' : '';
   if(it.bank && S.tx.some(t=>t.auto && t.amount===it.amount && monthKey(t.date)===monthKey(it.date))) return 'similar';
   if(it.ref && S.tx.some(t=>t.ref && t.ref===it.ref && t.amount===it.amount)) return 'same';
+  const mins = v => { const m = /^(\d{1,2}):(\d{2})/.exec(v||''); return m && v.slice(0,5)!=='00:00' ? (+m[1])*60 + (+m[2]) : null; }; // 00:00은 시간 없음
+  const a = mins(it.time);
   return S.tx.some(t=>t.type==='expense' && t.amount===it.amount && t.date===it.date && (
-    (t.time && it.time) ? t.time===it.time :
+    (a!=null && mins(t.time)!=null) ? Math.abs(mins(t.time) - a) <= 10 : // 문자 시각과 카드사 시각은 1~2분 다를 수 있어요
     (!t.merchant || !it.merchant || t.merchant.includes(it.merchant) || it.merchant.includes(t.merchant) || (t.memo||'')===it.merchant)
   )) ? 'similar' : '';
 }
@@ -2106,6 +2123,8 @@ function rebuildImport(){
     if(c.ref){
       a = rows.find(r=>!r.cancel && !r.voided && r.ref===c.ref && r.amount>=c.amount);
       old = S.tx.find(t=>t.ref===c.ref && t.amount>=c.amount && !(a && t.amount!==a.amount));
+      if(!a && !old) old = S.tx.find(t=>t.type==='expense' && !t.ref && t.amount===c.amount && t.date===c.date && findDup(Object.assign({}, c, {ref:''}))==='similar'
+        && (t.merchant===c.merchant || (t.merchant||'').includes(c.merchant) || c.merchant.includes(t.merchant||'\u0000') || (t.time && c.time && t.time.slice(0,5)===c.time.slice(0,5)) || Math.abs(Date.parse('1970-01-01T'+(t.time||'00:00').slice(0,5))-Date.parse('1970-01-01T'+(c.time||'99:99').slice(0,5)))<=600000)); // 문자로 넣은 결제(승인번호 없음)
     } else if(c.merchant){
       const near = list => list.sort((x,y)=>dayGap(x.date,c.date)-dayGap(y.date,c.date))[0];
       a = near(rows.filter(r=>!r.cancel && !r.voided && !r.ref && r.merchant===c.merchant && r.amount===c.amount && r.date<=c.date && dayGap(r.date,c.date)<=31));
@@ -2218,7 +2237,7 @@ $('#xlsFile').onchange = async e => {
       const rows = await readSheetRows(file);
       const headerRow = detectHeader(rows);
       const top = rows.slice(0, 15).flat().join(' ');
-      const company = /shinhan|신한/i.test(file.name + top) ? '신한' : /kb|kookmin|국민/i.test(file.name + top) ? 'KB국민' : '';
+      const company = /shinhan|신한/i.test(file.name + top) ? '신한' : /kb|kookmin|국민/i.test(file.name + top) ? 'KB국민' : /lotte|롯데|LOCA|로카/i.test(file.name + top) ? '롯데' : '';
       const f = {name:file.name, rows, headerRow, company, map: headerRow>=0 ? detectCols(rows[headerRow]) : {}};
       f.bank = headerRow>=0 ? detectBank(rows[headerRow]) : null;
       if(f.bank){
@@ -2427,7 +2446,7 @@ function pocketChips(el, cur, onPick){
 
 /* 카드사별 결제일 규칙 (이용내역 파일에서 확인한 주기) */
 const CARD_RULES = [
-  {key:'롯데', re:/롯데/, pay:14, cutoff:31},          // 전월 1일~말일 → 다음 달 14일
+  {key:'롯데', re:/롯데|LOCA|로카/i, pay:14, cutoff:31},          // 전월 1일~말일 → 다음 달 14일
   {key:'신한', re:/신한/, pay:18, cutoff:31},          // 전월 1일~말일 → 다음 달 18일
   {key:'KB',   re:/KB|국민/, pay:20, cutoff:6},        // 전월 7일~당월 6일 → 20일 (KB 앱 '신용공여기간' 2026.11.07~12.06 → 12/20 결제 기준)
 ];
