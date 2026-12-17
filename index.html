@@ -713,6 +713,7 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
     <label>이름</label><input id="fxName" placeholder="예: 아파트 관리비">
     <div class="two">
       <div><label>매달 금액</label><input id="fxAmount" inputmode="numeric" placeholder="예: 180000"></div>
+      <div class="note small" id="fxSchedNote" hidden style="grid-column:1/-1"></div>
       <div><label>나가는 날</label><input id="fxDay" inputmode="numeric" placeholder="예: 27"></div>
     </div>
     <label>주머니</label><div class="chips tight" id="fxPockets"></div>
@@ -2500,6 +2501,8 @@ function matchFixed(t){
   const txt = keyOf((t.merchant||'')+' '+(t.memo||''));
   return S.fixed.find(f=>!f.auto && f.match && txt.includes(keyOf(f.match)) && fixedActive(f, monthKey(t.date)) && pocketOf(t)===(f.pocket||'home')) || null;
 }
+// 달마다 금액이 정해진 고정지출(대출 상환표 등): f.sched = {'2027-01': 금액, ...}. 없는 달은 f.amount
+const fixedAmt = (f, ym) => (f && f.sched && f.sched[ym] != null) ? f.sched[ym] : ((f && f.amount) || 0);
 function runAuto(){ // 남편 용돈·엄마 용돈처럼 파일로 안 들어오는 고정지출을 자동 기록
   const curYm = ymOf(new Date()); let added = 0;
   S.fixed.filter(f=>f.auto && f.amount).forEach(f=>{
@@ -2508,7 +2511,7 @@ function runAuto(){ // 남편 용돈·엄마 용돈처럼 파일로 안 들어�
       if(fixedActive(f, ym)){
         const date = addMonths(ym+'-'+pad(f.day||1), 0);
         if(date<=todayStr() && !S.tx.some(t=>t.fixedId===f.id && monthKey(t.date)===ym)){
-          addTx({type:'expense', amount:f.amount, cat:f.cat||'etc', memo:f.name, date, pocket:f.pocket||'home', fixedId:f.id, auto:true}); added++;
+          addTx({type:'expense', amount:fixedAmt(f, ym), cat:f.cat||'etc', memo:f.name, date, pocket:f.pocket||'home', fixedId:f.id, auto:true}); added++;
         }
       }
       ym = addMonths(ym+'-01',1).slice(0,7);
@@ -2524,7 +2527,8 @@ function planFor(p){
   const rows = S.fixed.filter(f=>fixedActive(f, ym)).map(f=>{
     const paid = txs.filter(t=>matchFixed(t)===f);
     const paidSum = paid.reduce((a,t)=>a+t.amount,0);
-    return {f, paid, paidSum, value: paid.length ? paidSum : (f.amount||0)};
+    const amt = fixedAmt(f, ym);
+    return {f, paid, paidSum, amt, value: paid.length ? paidSum : amt};
   });
   const sumBy = (arr, fn) => arr.reduce((a,x)=>a+fn(x),0);
   const homeFixed = sumBy(rows.filter(r=>(r.f.pocket||'home')==='home'), r=>r.value);
@@ -2534,7 +2538,7 @@ function planFor(p){
   const varSpent = sumBy(varTx, t=>t.amount);
   const varToday = sumBy(varTx.filter(t=>t.date===todayStr()), t=>t.amount);
   const momSpent = sumBy(txs.filter(t=>pocketOf(t)==='mom'), t=>t.amount);
-  const momUnpaid = sumBy(rows.filter(r=>r.f.pocket==='mom' && !r.paid.length), r=>r.f.amount||0);
+  const momUnpaid = sumBy(rows.filter(r=>r.f.pocket==='mom' && !r.paid.length), r=>r.amt);
   return {ym, rows, homeFixed, homeInst, living: S.budget - homeFixed - homeInst, varSpent, varToday, momSpent, momUnpaid,
     special: sumBy(txs.filter(t=>pocketOf(t)==='special' && !t.inst), t=>t.amount), hubby: sumBy(txs.filter(t=>pocketOf(t)==='hubby'), t=>t.amount)};
 }
@@ -2571,7 +2575,8 @@ function acctItems(a, from, to){ // 이 통장에서 from~to 사이에 나갈 �
   S.fixed.filter(f=>f.account===a.id && f.amount).forEach(f=>{
     for(let k=0;k<3;k++){
       const date = addMonths(from.slice(0,8)+pad(f.day||1), k);
-      if(date>=from && date<=to && fixedActive(f, monthKey(date))) items.push({kind:'fixed', date, name:f.name, amount:f.amount, personal: f.pocket==='hubby' ? f.amount : 0, exact: !!f.exact, ready: f.exact ? date : bizBefore(date)});
+      const amt = fixedAmt(f, monthKey(date));
+      if(date>=from && date<=to && fixedActive(f, monthKey(date))) items.push({kind:'fixed', date, name:f.name, amount:amt, personal: f.pocket==='hubby' ? amt : 0, exact: !!f.exact, ready: f.exact ? date : bizBefore(date)});
     }
   });
   return items.sort((x,y)=>x.date.localeCompare(y.date));
@@ -2619,7 +2624,7 @@ function capPlan(p){
   const spent = capTx.reduce((a,t)=>a+t.amount,0);
   const today = capTx.filter(t=>t.date===todayStr() && !matchFixed(t)).reduce((a,t)=>a+t.amount,0);
   const pl = planFor(p);
-  const unpaid = pl.rows.filter(r=>(r.f.pocket||'home')==='home' && !isLoanFixed(r.f) && !r.paid.length).reduce((a,r)=>a+(r.f.amount||0),0);
+  const unpaid = pl.rows.filter(r=>(r.f.pocket||'home')==='home' && !isLoanFixed(r.f) && !r.paid.length).reduce((a,r)=>a+r.amt,0);
   const loan = pl.rows.filter(r=>isLoanFixed(r.f)).reduce((a,r)=>a+r.value,0);
   const sink = txs.filter(t=>!t.inst && !matchFixed(t) && SINK_CATS.includes(t.cat)).reduce((a,t)=>a+t.amount,0);
   const baby = txs.filter(t=>!t.inst && !matchFixed(t) && BABY_CATS.includes(t.cat)).reduce((a,t)=>a+t.amount,0);
@@ -2756,8 +2761,8 @@ function renderPlan(){
     const f = r.f, ok = r.paid.length>0;
     return `<button class="prow" data-id="${f.id}">
       <span class="st ${ok?'ok':''}">${ok?'✓':(f.day||'·')}</span>
-      <span class="txt"><b>${POCKETS[f.pocket||'home'].icon} ${esc(f.name)}</b><span>${ok?'냈어요':'매달 '+(f.day?f.day+'일':'')}${f.auto?' · 자동 기록':''}${f.account&&acctById(f.account)?' · '+esc(acctById(f.account).name):''}</span></span>
-      <span class="money">${won(ok?r.paidSum:f.amount)}</span></button>`;
+      <span class="txt"><b>${POCKETS[f.pocket||'home'].icon} ${esc(f.name)}</b><span>${ok?'냈어요':'매달 '+(f.day?f.day+'일':'')}${f.sched&&f.sched[pl.ym]!=null?' · 달마다 금액 정해짐':''}${f.auto?' · 자동 기록':''}${f.account&&acctById(f.account)?' · '+esc(acctById(f.account).name):''}</span></span>
+      <span class="money">${won(ok?r.paidSum:r.amt)}</span></button>`;
   }).join('') + `<div class="subtotal"><span>우리집 ${won(pl.homeFixed)}${rows.some(r=>r.f.pocket==='mom')?' · 엄마 '+won(rows.filter(r=>r.f.pocket==='mom').reduce((s,r)=>s+r.value,0)):''}</span><span>${rows.filter(r=>r.paid.length).length}/${rows.length} 냄</span></div>`
     : '<p class="small dim" style="margin:0">아직 없어요. 🔍 찾기를 누르면 내역에서 찾아드려요.</p>';
   // 이 달에는 안 나가는 고정지출 (곧 시작하거나 이미 끝난 것)도 찾아서 고칠 수 있게
@@ -2971,7 +2976,7 @@ function refreshAutoTx(f){
     if(!f.amount || !fixedActive(f, ym)) return false; // 기간이 바뀌어 그 달이 빠지면 지움
     const date = addMonths(ym+'-'+pad(f.day||1), 0);
     if(date > today) return false;                     // 날짜가 앞으로 밀리면 그날이 될 때 다시 기록돼요
-    Object.assign(t, {amount:f.amount, cat:f.cat||'etc', memo:f.name, date, pocket:f.pocket||'home'});
+    Object.assign(t, {amount:fixedAmt(f, ym), cat:f.cat||'etc', memo:f.name, date, pocket:f.pocket||'home'});
     return true;
   });
 }
@@ -2985,6 +2990,10 @@ function openFixed(id, preset){
   fxEdit = Object.assign({id:null, name:'', amount:'', day:'', pocket:'home', cat:'etc', match:'', auto:false, start:ymOf(new Date()), end:'', account:''}, preset||{}, f||{});
   $('#fxTitle').textContent = f ? '📌 고정지출 고치기' : '📌 고정지출 추가';
   $('#fxName').value = fxEdit.name; $('#fxAmount').value = fxEdit.amount||''; $('#fxDay').value = fxEdit.day||'';
+  const sk = Object.keys(fxEdit.sched||{}).sort(), sn = $('#fxSchedNote');
+  if(sn){ sn.hidden = !sk.length; if(sk.length){ const fm = k => `${k.slice(2,4)}.${+k.slice(5,7)}월 ${won(fxEdit.sched[k])}`;
+    sn.innerHTML = `📅 달마다 금액이 정해져 있어요: ${fm(sk[0])} → ${fm(sk[sk.length-1])} (${sk.length}달)<br>위 "매달 금액"은 그 밖의 달에만 써요.
+      <details><summary>달별 금액 보기</summary>${sk.map(k=>`<div class="sub"><span>${k.slice(0,4)}년 ${+k.slice(5,7)}월</span><span class="money">${won(fxEdit.sched[k])}</span></div>`).join('')}</details>`; } }
   $('#fxMatch').value = fxEdit.match||''; $('#fxAuto').checked = !!fxEdit.auto; $('#fxExact').checked = !!fxEdit.exact; $('#fxStart').value = fxEdit.start||''; $('#fxEnd').value = fxEdit.end||'';
   catOptions($('#fxCat'), fxEdit.cat); acctOptions($('#fxAcct'), fxEdit.account);
   const pc = ()=>pocketChips($('#fxPockets'), fxEdit.pocket, k=>{ fxEdit.pocket=k; pc(); }); pc();
@@ -3242,9 +3251,9 @@ function adviceData(){
   const short = capMode() ? Math.max(0, -capPlan(p).leftover) : 0; // 이번 달 구조적으로 모자라는 돈
   // 계산 과정을 보여 주려고: 한도 → 고정지출(냈어요/나갈 예정) → 자유롭게 쓰는 돈 / 수입 → 모자라는 돈
   const pl = planFor(p), homeRow = r => (r.f.pocket||'home')==='home';
-  const nm = r => ({name:r.f.name, amt:r.paid.length ? r.paidSum : (r.f.amount||0), day:r.f.day||0});
+  const nm = r => ({name:r.f.name, amt:r.paid.length ? r.paidSum : r.amt, day:r.f.day||0});
   const fixRows = pl.rows.filter(r=>homeRow(r) && !(capMode() && isLoanFixed(r.f)));
-  const fixPaid = fixRows.filter(r=>r.paid.length).map(nm), fixDue = fixRows.filter(r=>!r.paid.length && (r.f.amount||0)>0).map(nm).sort((a,b)=>a.day-b.day);
+  const fixPaid = fixRows.filter(r=>r.paid.length).map(nm), fixDue = fixRows.filter(r=>!r.paid.length && r.amt>0).map(nm).sort((a,b)=>a.day-b.day);
   const instList = allTx().filter(t=>t.type==='expense' && inPeriod(t,p) && t.inst && (pocketOf(t)==='home'||pocketOf(t)==='special')).map(t=>({name:t.merchant||t.memo||'할부', amt:t.amount}));
   let flow = null;
   if(capMode()){ const cp = capPlan(p); if(cp.income) flow = {income:cp.income, loan:cp.loan, mom:S.budgetMom||cp.mom, inst:cp.inst, cap:cp.cap, left:cp.leftover}; }
@@ -4065,7 +4074,29 @@ function migrate8(){
   if(add){ save(); renderAll(); toast(`💳 롯데카드 12월 내역 ${add}건을 넣었어요${skip?` (이미 있는 ${skip}건은 뺐어요)`:''}`); }
   else { save(); toast('💳 롯데카드 12월 내역은 이미 다 들어 있어요'); }
 }
-const migrateAll = () => { migrate(); return migrate3().catch(()=>{}).then(()=>{ migrate4(); migrate5(); migrate6(); migrate7(); migrate8(); }); };
+// v9: 주택담보대출(주택금융공사) 상환표 — 원리금이 매달 1,824원씩 늘어요 (사용자가 보낸 상환표에서 확인, 2028-12까지 일정).
+// 금액은 코드에 넣지 않고, 이 폰의 마지막 실제 납부액(없으면 고정지출 금액)에서 달 수만큼 더해 2026-12 ~ 2028-12를 채워요.
+const LOAN_STEP = 1824, LOAN_SCHED_TO = '2028-12';
+function migrate9(){
+  if((S.migr||0) < 8 || S.migr >= 9) return;
+  const f = S.fixed.find(f=>/주택금융공사/.test((f.name||'')+' '+(f.match||'')));
+  let msg = '';
+  if(f && !f.sched){
+    const paid = S.tx.filter(t=>t.type==='expense' && matchFixed(t)===f && monthKey(t.date) <= '2026-11').sort((a,b)=>b.date.localeCompare(a.date))[0];
+    const baseYm = paid ? monthKey(paid.date) : '2026-11', base = paid ? paid.amount : f.amount;
+    const diff = (a,b) => (+a.slice(0,4)-+b.slice(0,4))*12 + (+a.slice(5,7)-+b.slice(5,7));
+    if(base){
+      f.sched = {};
+      for(let ym='2026-12'; ym<=LOAN_SCHED_TO; ym=addMonths(ym+'-01',1).slice(0,7)) f.sched[ym] = base + LOAN_STEP*diff(ym, baseYm);
+      f.amount = f.sched[LOAN_SCHED_TO]; // 일정이 끝난 뒤 달은 마지막 금액으로 (나중에 고치면 돼요)
+      msg = `🏦 주택담보대출을 달별 금액으로 넣었어요 (12월 ${won(f.sched['2026-12'])} → 28년 12월 ${won(f.sched[LOAN_SCHED_TO])})`;
+    }
+  }
+  S.migr = 9;
+  if(msg){ save(); renderAll(); toast(msg); }
+  else { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+}
+const migrateAll = () => { migrate(); return migrate3().catch(()=>{}).then(()=>{ migrate4(); migrate5(); migrate6(); migrate7(); migrate8(); migrate9(); }); };
 Sync.start().then(migrateAll, migrateAll); // 서버에서 최신 기록을 받은 뒤에 정리
 
 // 문자 앱에서 '공유'로 들어온 경우
