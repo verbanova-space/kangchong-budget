@@ -2589,6 +2589,7 @@ function acctItems(a, from, to){ // 이 통장에서 from~to 사이에 나갈 �
     for(let k=0;k<3;k++){
       const date = addMonths(from.slice(0,8)+pad(f.day||1), k);
       const amt = fixedAmt(f, monthKey(date));
+      if(date>todayStr() && S.tx.some(t=>monthKey(t.date)===monthKey(date) && !t.card && matchFixed(t)===f)) continue; // 이번 달 것을 통장에서 벌써 냈으면 빼기
       if(date>=from && date<=to && fixedActive(f, monthKey(date))) items.push({kind:'fixed', date, name:f.name, amount:amt, personal: f.pocket==='hubby' ? amt : 0, exact: !!f.exact, ready: f.exact ? date : bizBefore(date)});
     }
   });
