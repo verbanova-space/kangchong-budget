@@ -2629,8 +2629,10 @@ function capPlan(p){
   const sink = txs.filter(t=>!t.inst && !matchFixed(t) && SINK_CATS.includes(t.cat)).reduce((a,t)=>a+t.amount,0);
   const baby = txs.filter(t=>!t.inst && !matchFixed(t) && BABY_CATS.includes(t.cat)).reduce((a,t)=>a+t.amount,0);
   const income = (S.profile||{}).income || 0;
-  const leftover = income ? income - loan - (S.budgetMom||pl.momSpent) - pl.homeInst - cap : 0; // 예비비로 넣을 수 있는 돈(음수면 모자람)
-  return {ym, cap, spent, today, unpaid, loan, sink, baby, inst: pl.homeInst, mom: pl.momSpent, special: pl.special, hubby: pl.hubby, income, leftover, pl};
+  // 엄마: 예산보다 더 나갔으면(또는 나갈 예정이면) 실제로 나간 만큼 빼요. 예산만 빼면 넘친 돈이 계산에서 빠져요
+  const momOut = Math.max(S.budgetMom||0, pl.momSpent + pl.momUnpaid);
+  const leftover = income ? income - loan - momOut - pl.homeInst - cap : 0; // 예비비로 넣을 수 있는 돈(음수면 모자람)
+  return {ym, cap, spent, today, unpaid, loan, sink, baby, inst: pl.homeInst, mom: pl.momSpent, momOut, momOver: !!S.budgetMom && momOut > S.budgetMom, special: pl.special, hubby: pl.hubby, income, leftover, pl};
 }
 /* 버킷: 넣은 돈(saved) − 그 분류로 쓴 돈 + 출산지원금 환입 */
 function bucketSpent(g){
@@ -2726,8 +2728,19 @@ function renderPlanCap(p){
     </div>
     ${cp.income ? `<div class="filebox" style="margin-top:10px;${cp.leftover<0?'border-color:var(--red)':''}">
       <div class="row between"><b class="small">${cp.leftover>=0?'🐿️ 이번 달 예비비로 넣을 수 있는 돈':'😳 이번 달 모자라는 돈'}</b><b class="money" style="color:${cp.leftover>=0?'var(--green)':'var(--red)'}">${won(Math.abs(cp.leftover))}</b></div>
-      <div class="small dim">수입 ${won(cp.income)} − 대출 − 엄마 − 할부 − 생활비 한도${cp.leftover<0?' · 생활비를 덜 쓴 만큼 줄고, 나머지는 보너스나 모아 둔 돈으로 메워야 해요. 이런 달엔 남은 생활비를 예비비로 옮기지 마세요.':''}</div></div>` : ''}
+      <div class="small dim">수입 ${won(cp.income)} − 대출 ${won(cp.loan)} − 엄마 ${won(cp.momOut)}${cp.momOver?' (예산보다 더 나감)':''} − 할부 ${won(cp.inst)} − 생활비 한도 ${won(cp.cap)}${cp.leftover<0?' · 생활비 한도를 다 쓴다고 보고 계산한 거라, 생활비를 덜 쓴 만큼 줄어요.':''}</div>
+      ${cp.leftover<0 ? capNetHTML(p, cp) : ''}</div>` : ''}
     <div class="row" style="margin-top:12px"><button class="btn ghost" id="openBudget" style="flex:1">🐰 한도 정하기</button><button class="btn ghost" id="openBonus" style="flex:1">🎁 보너스 나누기</button></div>`;
+}
+// 모자라는 달: 지금 쓰는 속도로 남을 생활비로 메우면 결국 얼마인지 (토끼 조언과 같은 계산)
+function capNetHTML(p, cp){
+  if(ymd(p.start) > todayStr() || ymd(p.end) < todayStr()) return ''; // 이번 달만
+  const d = adviceData(); if(!d || !d.daysPassed || d.daysPassed < 3) return '';
+  const proj = Math.round(d.varSpent/d.daysPassed*d.daysTotal), projLeft = d.F - proj, fill = -cp.leftover - projLeft;
+  return `<div class="small" style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)">
+    ${projLeft>=0 ? `지금 속도면 생활비가 ${won(projLeft)} 남아요.` : `지금 속도면 생활비가 ${won(-projLeft)} 넘어요.`}
+    ${fill>0 ? `그래도 <b style="color:var(--red)">${won(fill)}</b>은 따로 채워야 해요.` : `그 돈으로 메우면 <b style="color:var(--green)">${won(-fill)}</b>이 남아요.`}
+    <span class="dim">(🐰 토끼를 누르면 계산 과정이 나와요)</span></div>`;
 }
 function renderPlan(){
   const p = periodOf(planDate), pl = planFor(p);
@@ -3256,7 +3269,7 @@ function adviceData(){
   const fixPaid = fixRows.filter(r=>r.paid.length).map(nm), fixDue = fixRows.filter(r=>!r.paid.length && r.amt>0).map(nm).sort((a,b)=>a.day-b.day);
   const instList = allTx().filter(t=>t.type==='expense' && inPeriod(t,p) && t.inst && (pocketOf(t)==='home'||pocketOf(t)==='special')).map(t=>({name:t.merchant||t.memo||'할부', amt:t.amount}));
   let flow = null;
-  if(capMode()){ const cp = capPlan(p); if(cp.income) flow = {income:cp.income, loan:cp.loan, mom:S.budgetMom||cp.mom, inst:cp.inst, cap:cp.cap, left:cp.leftover}; }
+  if(capMode()){ const cp = capPlan(p); if(cp.income) flow = {income:cp.income, loan:cp.loan, mom:cp.momOut, momOver:cp.momOver, inst:cp.inst, cap:cp.cap, left:cp.leftover}; }
   const deliv = varTx.filter(t=>advCatOf(t)==='delivery').map(t=>({n:(t.merchant||t.memo||'').replace(/\s+/g,' ').trim(), a:t.amount, d:t.date}));
   return {p, daysTotal, daysLeft, daysPassed, varSpent, today, F, limit, short, deliv, now:now1, avg, months:hist.length, tips: insights(p), fixPaid, fixDue, instList, homeInst:pl.homeInst, flow};
 }
@@ -3390,7 +3403,7 @@ function adviceHTML(){
     // 4) 모자라는 달: 수입에서 무엇이 나가서 얼마가 모자라고, 남는 생활비로 메우면 얼마를 더 채워야 하는지
     if(d.short && d.flow){
       const fl = d.flow, projLeft = proj!==null ? d.F - proj : null;
-      let c2 = line('한 달 수입', fl.income) + line('− 대출', fl.loan, 'minus') + line('− 엄마', fl.mom, 'minus')
+      let c2 = line('한 달 수입', fl.income) + line('− 대출', fl.loan, 'minus') + line(fl.momOver ? `− 엄마 (예산 ${W(S.budgetMom)}보다 더 나감)` : '− 엄마', fl.mom, 'minus')
         + line(`− 할부 ${d.instList.length}건`, fl.inst, 'minus', d.instList.length ? list(d.instList) : '') + line('− 생활비 한도', fl.cap, 'minus')
         + line('= 모자라는 돈', d.short, 'eq bad');
       let msg = '';
