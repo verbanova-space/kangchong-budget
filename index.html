@@ -195,6 +195,11 @@ h2{font-family:var(--cute);font-size:17px;margin:0 0 12px;color:var(--text);font
 .cd .i,.cd .e{font-size:10px;line-height:1.2;font-variant-numeric:tabular-nums;letter-spacing:-.4px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:clip}
 .cd .i{color:var(--calin)} .cd .e{color:var(--calout)}
 .cd.blank{visibility:hidden}
+#ocGrid .cd{min-height:52px;cursor:pointer}
+#ocGrid .o{font-size:10.5px;line-height:1.2;font-weight:700;color:var(--calout);font-variant-numeric:tabular-nums;letter-spacing:-.4px;white-space:nowrap}
+#ocGrid .o.est{color:var(--amber)} #ocGrid .pay{font-size:10px;color:var(--green);font-weight:700}
+.ocrow{display:flex;justify-content:space-between;gap:8px;padding:3px 0;font-size:13px}
+.ocneed{margin-top:8px;padding:8px 10px;border-radius:12px;background:var(--accent-soft);font-size:14px}
 #calDay .dayhead{font-size:15px;color:var(--text);padding:0 4px 8px}
 #calDay .addday{width:100%;margin-top:12px}
 .day{margin-top:14px}
@@ -516,6 +521,14 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
   <div class="card" id="cardAcct" data-jump="💸 통장별">
     <div class="row between"><h2>💸 통장별 준비할 돈</h2><button class="lnk" id="acctSet">⚙️ 통장 설정</button></div>
     <div id="acctBox"></div>
+  </div>
+  <div class="card" id="outCalCard" data-jump="📅 나갈 돈 달력">
+    <h2>📅 나갈 돈 달력</h2>
+    <p class="small dim" style="margin:-4px 0 8px">통장에서 날마다 빠져나갈 돈이에요. 날짜를 누르면 그날 아침 통장에 있어야 할 돈이 나와요.</p>
+    <div class="chips" id="ocAcct" style="margin-bottom:8px"></div>
+    <div class="cal" style="padding:4px 0 0"><div class="calhead"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div><div class="calgrid" id="ocGrid"></div></div>
+    <div id="ocDay" class="filebox" style="margin-top:10px"></div>
+    <div id="ocSum" style="margin-top:10px"></div>
   </div>
   <div class="card" id="cardCalBox" data-jump="💳 카드값">
     <h2>💳 카드값 달력</h2>
@@ -2812,6 +2825,7 @@ function renderPlan(){
   foldList($('#instList'), 'inst', 4);
 
   renderAccounts();
+  renderOutCal();
   renderCardCal();
   renderTips();
 }
@@ -2840,6 +2854,79 @@ function renderAccounts(){
     </div>`;
   }).join('') + '<p class="small dim" style="margin:0">카드값은 지금까지 넣은 내역으로 계산해요. 내역을 더 넣으면 정확해져요. 날짜가 다가오면 첫 화면에서 알려드려요.</p>';
   box.querySelectorAll('.filebox').forEach((fb,n)=>foldList(fb, 'acct'+n, 3, ':scope > .airow'));
+}
+/* 📅 나갈 돈 달력: 통장별로 날마다 빠져나갈 돈 + 그날 아침 있어야 할 돈(그날부터 다음 월급 전날까지 나갈 돈) */
+let ocAcct = null, ocSel = null;
+const manwon = v => v>=1e6 ? Math.round(v/1e4)+'만' : v>=1e4 ? (Math.round(v/1e3)/10)+'만' : v>0 ? (Math.round(v/100)/10)+'천' : '';
+function ocItems(a, from, to){ // 이 통장에서 나갈 것 (월급 통장은 '보내는 통장'으로 옮길 돈 포함)
+  const own = acctItems(a, from, to).map(i=>Object.assign({}, i, {acct:a}));
+  if(!a.payday || ocAcct==='all') return own;
+  const moves = S.accounts.filter(x=>x.owner===a.owner && x.id!==a.id && !x.payday)
+    .flatMap(x=>acctItems(x, from, to).map(i=>Object.assign({}, i, {acct:a, kind:'move', name:`${x.name.split(' ')[0]}로 옮기기 · ${i.name}`})));
+  return own.concat(moves);
+}
+function nextPayAfter(a, d){ // d 다음(같은 날 제외) 월급날
+  if(!a.payday) return null;
+  const P = Math.min(a.payday, 28), [y,m] = d.split('-').map(Number);
+  let c = `${y}-${pad(m)}-${pad(P)}`;
+  if(c <= d) c = addMonths(`${y}-${pad(m)}-${pad(P)}`, 1);
+  return c;
+}
+function renderOutCal(){
+  const grid = $('#ocGrid'); if(!grid) return;
+  const accts = S.accounts.filter(a=>a.payday || acctItems(a, todayStr(), addMonths(todayStr(), 2)).length || S.fixed.some(f=>f.account===a.id));
+  if(!accts.length){ $('#outCalCard').hidden = true; return; } $('#outCalCard').hidden = false;
+  if(!ocAcct || (ocAcct!=='all' && !accts.some(a=>a.id===ocAcct))) ocAcct = (accts.find(a=>a.payday && a.owner!=='hubby') || accts[0]).id;
+  $('#ocAcct').innerHTML = accts.map(a=>`<button class="chip ${ocAcct===a.id?'on':''}" data-a="${a.id}">${a.owner==='hubby'?'🤵':a.payday?'💼':'💛'} ${esc(a.name.split(' (')[0])}</button>`).join('')
+    + `<button class="chip ${ocAcct==='all'?'on':''}" data-a="all">전체</button>`;
+  $('#ocAcct').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{ ocAcct = b.dataset.a; renderOutCal(); });
+  const p = periodOf(planDate), y = p.start.getFullYear(), m = p.start.getMonth();
+  const first = `${y}-${pad(m+1)}-01`, last = ymd(new Date(y, m+1, 0)), far = addMonths(first, 2);
+  const list = ocAcct==='all' ? accts : accts.filter(a=>a.id===ocAcct);
+  const items = list.flatMap(a=>ocItems(a, first, far));
+  const amt = i => i.amount - (i.personal||0);
+  const est = i => i.kind==='card' && !i.override && i.date >= todayStr();
+  const byDay = {}; items.forEach(i=>{ if(i.date<=last) (byDay[i.date] = byDay[i.date] || []).push(i); });
+  const need = (a, d) => { const np = nextPayAfter(a, d), end = np ? ymd(new Date(Date.parse(np+'T00:00') - 86400000)) : last;
+    return {end, np, sum: items.filter(i=>i.acct===a && i.date>=d && i.date<=end).reduce((s,i)=>s+amt(i),0)}; };
+  const td = todayStr();
+  if(!ocSel || ocSel < first || ocSel > last) ocSel = (td>=first && td<=last) ? td : (Object.keys(byDay).sort()[0] || first);
+  const lead = new Date(y, m, 1).getDay(), days = new Date(y, m+1, 0).getDate();
+  let h = '';
+  for(let k=0;k<lead;k++) h += '<div class="cd blank"></div>';
+  for(let dd=1; dd<=days; dd++){
+    const d = `${y}-${pad(m+1)}-${pad(dd)}`, w = new Date(y, m, dd).getDay(), its = byDay[d] || [];
+    const tot = its.reduce((s,i)=>s+amt(i),0), pay = list.some(a=>a.payday && Math.min(a.payday,28)===dd);
+    h += `<div class="cd ${w===0||HOLIDAYS[d]?'off':w===6?'sat':''} ${d===td?'today':''} ${d===ocSel?'sel':''}" data-d="${d}"><span class="n">${dd}</span>
+      ${pay?'<span class="pay">월급</span>':''}${tot?`<span class="o ${its.some(est)?'est':''}">${manwon(tot)}</span>`:''}</div>`;
+  }
+  grid.innerHTML = h;
+  grid.querySelectorAll('.cd[data-d]').forEach(c=>c.onclick=()=>{ ocSel = c.dataset.d; renderOutCal(); });
+  // 고른 날
+  const its = byDay[ocSel] || [];
+  const needs = list.map(a=>Object.assign({a}, need(a, ocSel))).filter(x=>x.sum>0);
+  $('#ocDay').innerHTML = `<b>${dLabel(ocSel)}</b>${list.some(a=>a.payday && Math.min(a.payday,28)===+ocSel.slice(8)) ? ' <span class="small" style="color:var(--green)">💰 월급날</span>' : ''}
+    ${its.length ? its.map(i=>`<div class="ocrow"><span>${esc(i.name)}${ocAcct==='all'?` <span class="dim">· ${esc(i.acct.name.split(' ')[0])}</span>`:''}${i.kind==='card'&&i.period?` <span class="dim">(${i.period} 사용분)</span>`:''}${i.due0?` <span class="dim">(${mdLabel(i.due0)}이 휴일이라 이날)</span>`:''}${i.ready&&i.ready!==i.date?` <span class="dim">(${dLabel(i.ready)}까지 넣어 두기)</span>`:''}${est(i)?' <span style="color:var(--amber)">(예상 · 더 늘 수 있어요)</span>':''}</span><b class="money">${won(amt(i))}</b></div>`).join('')
+      + (its.length>1 ? `<div class="ocrow" style="border-top:1px dashed var(--line);margin-top:3px;padding-top:5px"><span>이날 나갈 돈</span><b class="money">${won(its.reduce((s,i)=>s+amt(i),0))}</b></div>` : '')
+      : '<div class="small dim" style="margin-top:4px">이날은 나갈 돈이 없어요</div>'}
+    ${needs.map(x=>`<div class="ocneed">🌅 이날 아침 ${list.length>1?esc(x.a.name.split(' ')[0])+'에 ':'통장에 '}<b class="money">${won(x.sum)}</b> 있어야 해요
+      <div class="small dim">${x.np ? `${mdLabel(ocSel)}부터 다음 월급날(${mdLabel(x.np)}) 전날까지 나갈 돈` : `${mdLabel(ocSel)}부터 이달 말까지 나갈 돈`}${x.a.payday && Math.min(x.a.payday,28)===+ocSel.slice(8) && x.a.salary ? ` · 이날 들어오는 월급 ${won(x.a.salary)} 포함해서` : ''}</div></div>`).join('')}`;
+  // 이 달 요약
+  const monthItems = items.filter(i=>i.date>=first && i.date<=last);
+  const sum = list.map(a=>{
+    const mine = monthItems.filter(i=>i.acct===a), tot = mine.reduce((s,i)=>s+amt(i),0);
+    if(!tot && !a.payday) return '';
+    const P = a.payday ? `${y}-${pad(m+1)}-${pad(Math.min(a.payday,28))}` : '';
+    const before = P ? mine.filter(i=>i.date<P).reduce((s,i)=>s+amt(i),0) : 0;
+    const onPay = P ? need(a, P) : null;
+    return `<div class="filebox" style="margin-bottom:8px"><b>${a.owner==='hubby'?'🤵':a.payday?'💼':'💛'} ${esc(a.name)}</b>
+      <div class="ocrow"><span>${m+1}월에 나갈 돈</span><b class="money">${won(tot)}</b></div>
+      ${P && before ? `<div class="ocrow"><span class="dim">${m+1}/1 ~ ${mdLabel(addMonths(P,0).slice(0,8)+pad(Math.min(a.payday,28)-1))} (지난 월급으로)</span><span class="money">${won(before)}</span></div>` : ''}
+      ${onPay ? `<div class="ocrow"><span>${mdLabel(P)} 월급날 아침에 있어야 할 돈 <span class="dim">(~${mdLabel(onPay.end)})</span></span><b class="money">${won(onPay.sum)}</b></div>
+        ${a.salary ? `<div class="ocrow"><span class="dim">월급 ${won(a.salary)}과 비교</span><b class="money" style="color:${a.salary>=onPay.sum?'var(--green)':'var(--red)'}">${a.salary>=onPay.sum?won(a.salary-onPay.sum)+' 남아요':won(onPay.sum-a.salary)+' 모자라요'}</b></div>` : ''}` : ''}
+    </div>`;
+  }).join('');
+  $('#ocSum').innerHTML = sum + `<p class="small dim" style="margin:0"><span style="color:var(--amber)">주황색</span> 금액은 아직 카드사 금액을 넣지 않은 카드값 예상이에요. 사용 내역이 더 들어오면 늘어요. 💳 카드값 달력에서 카드사 앱 금액을 넣으면 정확해져요.</p>`;
 }
 function renderCardCal(){
   const from = todayStr().slice(0,8)+'01', to = addMonths(from, 2);
