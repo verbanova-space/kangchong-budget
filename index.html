@@ -2468,6 +2468,10 @@ const cardRule = card => CARD_RULES.find(r=>r.re.test(card||''));
 const billOf = (key, due) => (S.bills||[]).find(b=>b.card===key && b.due===due);
 function editBill(key, due, computed){
   const cur = billOf(key, due);
+  if(cur && cur.paid){
+    if(confirm(`${key}카드 ${mdLabel(due)}은 이미 낸 걸로 표시돼 있어요.\n다시 나갈 돈으로 되돌릴까요?`)){ cur.paid = false; save(); renderAll(); toast('다시 나갈 돈으로 되돌렸어요'); }
+    return;
+  }
   const v = prompt(`${key}카드 ${mdLabel(due)} 결제예정금액을 넣어주세요.\n카드사 앱 금액 + 아직 안 찍힌 것(관리비 등)을 더해서 넣으면 정확해요.\n(비우면 앱이 계산한 ${won(computed)}로 돌아가요)`, cur ? cur.amount : '');
   if(v===null) return;
   S.bills = (S.bills||[]).filter(b=>!(b.card===key && b.due===due));
@@ -2577,10 +2581,11 @@ function acctItems(a, from, to){ // 이 통장에서 from~to 사이에 나갈 �
   allTx().filter(t=>t.type==='expense' && t.card).forEach(t=>{
     const key = cardKeyOf(t.card); if(!key || S.cardAccount[key]!==a.id) return;
     const due = dueOf(t); if(!due || due<from || due>to) return;
+    if((billOf(key,due)||{}).paid) return; // 미리 낸 카드값
     const g = groups[key+due] = groups[key+due] || {kind:'card', date:due, name:key+'카드', amount:0, personal:0, inst:0, key};
     g.amount += t.amount; if(t.inst) g.inst += t.amount; if(pocketOf(t)==='hubby') g.personal += t.amount;
   });
-  (S.bills||[]).filter(b=>S.cardAccount[b.card]===a.id && b.due>=from && b.due<=to).forEach(b=>{
+  (S.bills||[]).filter(b=>S.cardAccount[b.card]===a.id && !b.paid && b.due>=from && b.due<=to).forEach(b=>{
     const g = groups[b.card+b.due] = groups[b.card+b.due] || {kind:'card', date:b.due, name:b.card+'카드', amount:0, personal:0, inst:0, key:b.card};
     g.amount = b.amount; g.override = true;
   });
@@ -2907,11 +2912,16 @@ function renderOutCal(){
   const its = byDay[ocSel] || [];
   const needs = list.map(a=>Object.assign({a}, need(a, ocSel))).filter(x=>x.sum>0);
   $('#ocDay').innerHTML = `<b>${dLabel(ocSel)}</b>${list.some(a=>a.payday && Math.min(a.payday,28)===+ocSel.slice(8)) ? ' <span class="small" style="color:var(--green)">💰 월급날</span>' : ''}
-    ${its.length ? its.map(i=>`<div class="ocrow"><span>${esc(i.name)}${ocAcct==='all'?` <span class="dim">· ${esc(i.acct.name.split(' ')[0])}</span>`:''}${i.kind==='card'&&i.period?` <span class="dim">(${i.period} 사용분)</span>`:''}${i.due0?` <span class="dim">(${mdLabel(i.due0)}이 휴일이라 이날)</span>`:''}${i.ready&&i.ready!==i.date?` <span class="dim">(${dLabel(i.ready)}까지 넣어 두기)</span>`:''}${est(i)?' <span style="color:var(--amber)">(예상 · 더 늘 수 있어요)</span>':''}</span><b class="money">${won(amt(i))}</b></div>`).join('')
+    ${its.length ? its.map(i=>`<div class="ocrow"><span>${esc(i.name)}${ocAcct==='all'?` <span class="dim">· ${esc(i.acct.name.split(' ')[0])}</span>`:''}${i.kind==='card'&&i.period?` <span class="dim">(${i.period} 사용분)</span>`:''}${i.due0?` <span class="dim">(${mdLabel(i.due0)}이 휴일이라 이날)</span>`:''}${i.ready&&i.ready!==i.date?` <span class="dim">(${dLabel(i.ready)}까지 넣어 두기)</span>`:''}${est(i)?' <span style="color:var(--amber)">(예상 · 더 늘 수 있어요)</span>':''}${i.kind==='card'?` <button class="chip ocpaid" data-k="${i.key}" data-due="${i.due0||i.date}" data-amt="${i.amount}">✅ 미리 냈어요</button>`:''}</span><b class="money">${won(amt(i))}</b></div>`).join('')
       + (its.length>1 ? `<div class="ocrow" style="border-top:1px dashed var(--line);margin-top:3px;padding-top:5px"><span>이날 나갈 돈</span><b class="money">${won(its.reduce((s,i)=>s+amt(i),0))}</b></div>` : '')
       : '<div class="small dim" style="margin-top:4px">이날은 나갈 돈이 없어요</div>'}
     ${needs.map(x=>`<div class="ocneed">🌅 이날 아침 ${list.length>1?esc(x.a.name.split(' ')[0])+'에 ':'통장에 '}<b class="money">${won(x.sum)}</b> 있어야 해요
       <div class="small dim">${x.np ? `${mdLabel(ocSel)}부터 다음 월급날(${mdLabel(x.np)}) 전날까지 나갈 돈` : `${mdLabel(ocSel)}부터 이달 말까지 나갈 돈`}${x.a.payday && Math.min(x.a.payday,28)===+ocSel.slice(8) && x.a.salary ? ` · 이날 들어오는 월급 ${won(x.a.salary)} 포함해서` : ''}</div></div>`).join('')}`;
+  $('#ocDay').querySelectorAll('.ocpaid').forEach(b=>b.onclick=()=>{
+    const k=b.dataset.k, due=b.dataset.due, cur=billOf(k,due);
+    if(cur) cur.paid = true; else (S.bills = S.bills||[]).push({card:k, due, amount:+b.dataset.amt, paid:true});
+    save(); renderAll(); toast(`✅ ${k}카드 ${mdLabel(due)}은 이미 낸 걸로 뺐어요`);
+  });
   // 이 달 요약
   const monthItems = items.filter(i=>i.date>=first && i.date<=last);
   const sum = list.map(a=>{
@@ -2942,12 +2952,12 @@ function renderCardCal(){
   const list = Object.values(groups).sort((a,b)=>a.due.localeCompare(b.due));
   const W = '일월화수목금토';
   $('#cardCal').innerHTML = list.length ? list.map(g=>{
-    const dt = new Date(g.due+'T00:00'), past = g.due < todayStr();
-    const acct = acctById(S.cardAccount[g.key]), ov = billOf(g.key, g.due);
+    const dt = new Date(g.due+'T00:00');
+    const acct = acctById(S.cardAccount[g.key]), ov = billOf(g.key, g.due), past = g.due < todayStr() || !!(ov && ov.paid);
     return `<div class="prow ${past?'past':''}" data-bill="${g.key}|${g.due}|${g.use+g.inst}" style="cursor:pointer">
       <span class="st ${past?'ok':''}">${past?'✓':dt.getDate()}</span>
       <span class="txt"><b>${mdLabel(g.due)} (${W[dt.getDay()]}) ${g.key}카드${acct?` <span class="pbadge">${esc(acct.name)}</span>`:''}</b>
-        <span>${ov?'✏️ 카드사 금액으로 직접 입력 (앱 계산 '+won(g.use+g.inst)+')':(g.use?[...g.months].sort((a,b)=>a-b).join('·')+'월 사용 '+won(g.use):'')+(g.use&&g.inst?' + ':'')+(g.inst?'할부 '+won(g.inst):'')}</span></span>
+        <span>${ov&&ov.paid?'✅ 미리 냈어요 (누르면 되돌려요)':ov?'✏️ 카드사 금액으로 직접 입력 (앱 계산 '+won(g.use+g.inst)+')':(g.use?[...g.months].sort((a,b)=>a-b).join('·')+'월 사용 '+won(g.use):'')+(g.use&&g.inst?' + ':'')+(g.inst?'할부 '+won(g.inst):'')}</span></span>
       <span class="money">${won(ov?ov.amount:g.use+g.inst)}</span></div>`;
   }).join('') + '<p class="small dim" style="margin:6px 0 0">날짜를 누르면 카드사 앱의 결제예정금액으로 고칠 수 있어요.</p>' : '<p class="small dim" style="margin:0">카드 내역을 넣으면 여기에 나와요.</p>';
   $('#cardCal').querySelectorAll('[data-bill]').forEach(r=>r.onclick=()=>{ const [k,d,c] = r.dataset.bill.split('|'); editBill(k, d, +c); });
@@ -4197,7 +4207,12 @@ function migrate9(){
   if(msg){ save(); renderAll(); toast(msg); }
   else { try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
 }
-const migrateAll = () => { migrate(); return migrate3().catch(()=>{}).then(()=>{ migrate4(); migrate5(); migrate6(); migrate7(); migrate8(); migrate9(); }); };
+function migrate10(){ // 신한 12/18·KB 12/20 카드값은 12/18에 미리 나갔어요
+  if((S.migr||0) < 9 || S.migr >= 10) return; S.migr = 10;
+  (S.bills||[]).forEach(b=>{ if((b.card==='신한' && b.due==='2026-12-18') || (b.card==='KB' && b.due==='2026-12-20')) b.paid = true; });
+  save();
+}
+const migrateAll = () => { migrate(); return migrate3().catch(()=>{}).then(()=>{ migrate4(); migrate5(); migrate6(); migrate7(); migrate8(); migrate9(); migrate10(); }); };
 Sync.start().then(migrateAll, migrateAll); // 서버에서 최신 기록을 받은 뒤에 정리
 
 // 문자 앱에서 '공유'로 들어온 경우
