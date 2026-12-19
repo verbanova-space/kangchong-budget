@@ -4212,7 +4212,13 @@ function migrate10(){ // 신한 12/18·KB 12/20 카드값은 12/18에 미리 나
   (S.bills||[]).forEach(b=>{ if((b.card==='신한' && b.due==='2026-12-18') || (b.card==='KB' && b.due==='2026-12-20')) b.paid = true; });
   save();
 }
-const migrateAll = () => { migrate(); return migrate3().catch(()=>{}).then(()=>{ migrate4(); migrate5(); migrate6(); migrate7(); migrate8(); migrate9(); migrate10(); }); };
+function migrate11(){ // 아우디 모임 곗돈 2만원 (12/18 카카오로 보냄)
+  if((S.migr||0) < 10 || S.migr >= 11) return; S.migr = 11;
+  const dup = S.tx.some(t=>t.type==='expense' && t.amount===20000 && t.date==='2026-12-18' && /곗돈/.test((t.memo||'')+(t.merchant||'')));
+  if(!dup){ addTx({type:'expense', amount:20000, cat:'etc', memo:'아우디 모임 곗돈', date:'2026-12-18', pocket:'home'}); toast('💛 곗돈 20,000원 (12/18)을 넣었어요'); }
+  save();
+}
+const migrateAll = () => { migrate(); return migrate3().catch(()=>{}).then(()=>{ migrate4(); migrate5(); migrate6(); migrate7(); migrate8(); migrate9(); migrate10(); migrate11(); }); };
 Sync.start().then(migrateAll, migrateAll); // 서버에서 최신 기록을 받은 뒤에 정리
 
 // 문자 앱에서 '공유'로 들어온 경우
