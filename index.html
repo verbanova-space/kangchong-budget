@@ -526,6 +526,8 @@ body.selmode .toast{bottom:calc(270px + env(safe-area-inset-bottom))}
     <h2>📅 나갈 돈 달력</h2>
     <p class="small dim" style="margin:-4px 0 8px">통장에서 날마다 빠져나갈 돈이에요. 날짜를 누르면 그날 아침 통장에 있어야 할 돈이 나와요.</p>
     <div class="chips" id="ocAcct" style="margin-bottom:8px"></div>
+    <div class="monthnav" style="margin:0 0 6px"><button id="ocPrev">‹</button><b id="ocLabel"></b><button id="ocNext">›</button></div>
+    <div class="chips" id="ocMonths" style="margin-bottom:8px"></div>
     <div class="cal" style="padding:4px 0 0"><div class="calhead"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div><div class="calgrid" id="ocGrid"></div></div>
     <div id="ocDay" class="filebox" style="margin-top:10px"></div>
     <div id="ocSum" style="margin-top:10px"></div>
@@ -2863,7 +2865,7 @@ function renderAccounts(){
   box.querySelectorAll('.filebox').forEach((fb,n)=>foldList(fb, 'acct'+n, 3, ':scope > .airow'));
 }
 /* 📅 나갈 돈 달력: 통장별로 날마다 빠져나갈 돈 + 그날 아침 있어야 할 돈(그날부터 다음 월급 전날까지 나갈 돈) */
-let ocAcct = null, ocSel = null;
+let ocAcct = null, ocSel = null, ocMonth = null; // ocMonth: {y, m} — 달력이 보여 주는 달 (계획의 달과 따로 움직여요)
 const manwon = v => v>=1e6 ? Math.round(v/1e4)+'만' : v>=1e4 ? (Math.round(v/1e3)/10)+'만' : v>0 ? (Math.round(v/100)/10)+'천' : '';
 function ocItems(a, from, to){ // 이 통장에서 나갈 것 (월급 통장은 '보내는 통장'으로 옮길 돈 포함)
   const own = acctItems(a, from, to).map(i=>Object.assign({}, i, {acct:a}));
@@ -2887,7 +2889,13 @@ function renderOutCal(){
   $('#ocAcct').innerHTML = accts.map(a=>`<button class="chip ${ocAcct===a.id?'on':''}" data-a="${a.id}">${a.owner==='hubby'?'🤵':a.payday?'💼':'💛'} ${esc(a.name.split(' (')[0])}</button>`).join('')
     + `<button class="chip ${ocAcct==='all'?'on':''}" data-a="all">전체</button>`;
   $('#ocAcct').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{ ocAcct = b.dataset.a; renderOutCal(); });
-  const p = periodOf(planDate), y = p.start.getFullYear(), m = p.start.getMonth();
+  if(!ocMonth){ const n = new Date(); ocMonth = {y:n.getFullYear(), m:n.getMonth()}; }
+  const y = ocMonth.y, m = ocMonth.m;
+  const goMonth = (yy, mm) => { const d = new Date(yy, mm, 1); ocMonth = {y:d.getFullYear(), m:d.getMonth()}; ocSel = null; renderOutCal(); };
+  $('#ocLabel').textContent = `${y}년 ${m+1}월`;
+  $('#ocPrev').onclick = () => goMonth(y, m-1); $('#ocNext').onclick = () => goMonth(y, m+1);
+  $('#ocMonths').innerHTML = Array.from({length:12}, (_,k)=>`<button class="chip ${k===m?'on':''}" data-m="${k}">${k+1}월</button>`).join('');
+  $('#ocMonths').querySelectorAll('.chip').forEach(b=>b.onclick=()=>goMonth(y, +b.dataset.m));
   const first = `${y}-${pad(m+1)}-01`, last = ymd(new Date(y, m+1, 0)), far = addMonths(first, 2);
   const list = ocAcct==='all' ? accts : accts.filter(a=>a.id===ocAcct);
   const items = list.flatMap(a=>ocItems(a, first, far));
