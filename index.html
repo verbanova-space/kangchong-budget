@@ -2512,6 +2512,7 @@ function instNote(t){ const i = t.inst, left = i.months - i.k; return `할부 ${
 
 /* 고정지출 */
 function fixedActive(f, ym){ return (!f.start || ym>=f.start) && (!f.end || ym<=f.end); }
+const fixedSkipped = (f, ym) => !!(f.skip && f.skip.includes(ym)); // 미리 내서 이 달은 건너뛰는 달
 function matchFixed(t){
   if(t.fixedId) return S.fixed.find(f=>f.id===t.fixedId) || null;
   if(t.type!=='expense' || t.inst) return null;
@@ -2541,7 +2542,7 @@ function runAuto(){ // 남편 용돈·엄마 용돈처럼 파일로 안 들어�
 function planFor(p){
   const ym = monthKey(ymd(p.start));
   const txs = allTx().filter(t=>t.type==='expense' && inPeriod(t,p));
-  const rows = S.fixed.filter(f=>fixedActive(f, ym)).map(f=>{
+  const rows = S.fixed.filter(f=>fixedActive(f, ym) && !fixedSkipped(f, ym)).map(f=>{
     const paid = txs.filter(t=>matchFixed(t)===f);
     const paidSum = paid.reduce((a,t)=>a+t.amount,0);
     const amt = fixedAmt(f, ym);
@@ -2594,8 +2595,8 @@ function acctItems(a, from, to){ // 이 통장에서 from~to 사이에 나갈 �
     for(let k=0;k<3;k++){
       const date = addMonths(from.slice(0,8)+pad(f.day||1), k);
       const amt = fixedAmt(f, monthKey(date));
-      if(date>todayStr() && S.tx.some(t=>monthKey(t.date)===monthKey(date) && !t.card && matchFixed(t)===f)) continue; // 이번 달 것을 통장에서 벌써 냈으면 빼기
-      if(date>=from && date<=to && fixedActive(f, monthKey(date))) items.push({kind:'fixed', date, name:f.name, amount:amt, personal: f.pocket==='hubby' ? amt : 0, exact: !!f.exact, ready: f.exact ? date : bizBefore(date)});
+      if(date>=todayStr() && S.tx.some(t=>monthKey(t.date)===monthKey(date) && !t.card && matchFixed(t)===f)) continue; // 이번 달 것을 통장에서 벌써 냈으면 빼기
+      if(date>=from && date<=to && fixedActive(f, monthKey(date)) && !fixedSkipped(f, monthKey(date))) items.push({kind:'fixed', date, name:f.name, amount:amt, personal: f.pocket==='hubby' ? amt : 0, exact: !!f.exact, ready: f.exact ? date : bizBefore(date)});
     }
   });
   return items.sort((x,y)=>x.date.localeCompare(y.date));
@@ -4218,7 +4219,13 @@ function migrate11(){ // 아우디 모임 곗돈 2만원 (12/18 카카오로 보
   if(!dup){ addTx({type:'expense', amount:20000, cat:'etc', memo:'아우디 모임 곗돈', date:'2026-12-18', pocket:'home'}); toast('💛 곗돈 20,000원 (12/18)을 넣었어요'); }
   save();
 }
-const migrateAll = () => { migrate(); return migrate3().catch(()=>{}).then(()=>{ migrate4(); migrate5(); migrate6(); migrate7(); migrate8(); migrate9(); migrate10(); migrate11(); }); };
+function migrate12(){ // TLTB 모임 회비: 12월 것은 11월에 미리 냈어요 (1월부터는 그대로)
+  if((S.migr||0) < 11 || S.migr >= 12) return; S.migr = 12;
+  const f = S.fixed.find(f=>/TLTB/.test((f.name||'')+' '+(f.match||'')));
+  if(f){ f.skip = Array.from(new Set((f.skip||[]).concat('2026-12'))); toast('TLTB 회비는 12월만 건너뛰게 했어요'); }
+  save();
+}
+const migrateAll = () => { migrate(); return migrate3().catch(()=>{}).then(()=>{ migrate4(); migrate5(); migrate6(); migrate7(); migrate8(); migrate9(); migrate10(); migrate11(); migrate12(); }); };
 Sync.start().then(migrateAll, migrateAll); // 서버에서 최신 기록을 받은 뒤에 정리
 
 // 문자 앱에서 '공유'로 들어온 경우
