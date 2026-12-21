@@ -2762,7 +2762,7 @@ function capNetHTML(p, cp){
   return `<div class="small" style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)">
     ${projLeft>=0 ? `지금 속도면 생활비가 ${won(projLeft)} 남아요.` : `지금 속도면 생활비가 ${won(-projLeft)} 넘어요.`}
     ${fill>0 ? `그래도 <b style="color:var(--red)">${won(fill)}</b>은 따로 채워야 해요.` : `그 돈으로 메우면 <b style="color:var(--green)">${won(-fill)}</b>이 남아요.`}
-    <span class="dim">(🐰 토끼를 누르면 계산 과정이 나와요)</span></div>`;
+    <button class="lnk" data-openadv="1" style="margin-left:2px">🐰 계산 과정 보기</button></div>`;
 }
 function renderPlan(){
   const p = periodOf(planDate), pl = planFor(p);
@@ -4025,6 +4025,7 @@ $('#saveBtn').onclick = saveEntry;
 $('#prevM').onclick = ()=>{ selected.clear(); viewDate = new Date(periodOf(viewDate).start.getTime() - 86400000); renderList(); };
 $('#nextM').onclick = ()=>{ selected.clear(); viewDate = new Date(periodOf(viewDate).end.getTime() + 86400000); renderList(); };
 $('#summary').addEventListener('click', e=>{ if(e.target.closest('.pig, .bubble')) openAdvice(); });
+document.addEventListener('click', e=>{ if(e.target.closest('[data-openadv]')) openAdvice(); });
 $('#adviceClose').onclick = ()=>$('#adviceSheet').classList.remove('on');
 $('#adviceMore').onclick = ()=>{ openAdvice(true); $('#adviceSheet .sheet').scrollTop = 0; };
 document.querySelectorAll('.sheet-bg').forEach(bg=>bg.addEventListener('click', e=>{ if(e.target===bg) bg.classList.remove('on'); }));
